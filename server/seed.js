@@ -45,7 +45,7 @@ module.exports = function seed(db) {
     const addV = db.prepare("INSERT OR IGNORE INTO variants (id,product_id,label,grams,price) VALUES (?,?,?,?,?)");
     products.forEach((p, i) => {
       const art = (collections.filter((c) => c.address === p.collection)[0] || {}).picture || "cherry";
-      const desc = [p.about || ""].concat((p.points || []).map((x) => "• " + x)).join("\n").trim();
+      const desc = [p.about || ""].concat((p.points || []).map((x) => "• " + x), (p.specs || []).map((x) => "@ " + x.join(" | ")), (p.grades || []).map((x) => "# " + x.join(" | "))).join("\n").trim();
       upP.run(p.id, p.name, p.label || "", p.picture || art, desc, i + 1, p.address, p.collection, "quote", p.tagline || "", p.minKg || 100);
       (p.packs || []).forEach((k) => addV.run(p.id + "-" + String(k[0]).toLowerCase().replace(/[^a-z0-9]+/g, ""), p.id, k[0], k[1], k[2]));
     });

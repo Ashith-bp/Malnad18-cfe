@@ -24,24 +24,27 @@
 
 const ARABICA = "Smooth body, rich aroma";
 const ROBUSTA = "Strong body, bold taste";
+const PEPPER = "Bold aroma, strong pungency";
 const QUOTE = "Price on request";
-const ASK = "Send us the quantity and destination and we reply with a quoted price.";
-const SPEC = "Exact specifications such as moisture, density and bean size are confirmed in writing with every quotation.";
 
 module.exports = {
   collections: [
-    { address: "coffee-powders", name: "Coffee Powder", picture: "powder",
-      blurb: "Arabica and Robusta coffee powder, ready for your filter.",
-      description: "Estate coffee powder from the Western Ghats of India, in two types: Arabica coffee powder (smooth, aromatic, low acidity) and Robusta coffee powder (bold, strong, full-bodied). Buy by the pack for your kitchen, or ask us for a quote in trade quantities." },
+    { address: "arabica-coffee", name: "Arabica Coffee", picture: "cherry",
+      blurb: "Powder with chicory, parchment and cherry.",
+      description: "Arabica coffee (Coffea arabica) from the Western Ghats of India: powder with chicory added, parchment and cherry. Buy powder by the pack, or ask us for a quote on any product in any quantity, in India and worldwide." },
 
-    { address: "green-coffee-beans", name: "Green Coffee Beans", picture: "bean",
-      blurb: "Arabica and Robusta green coffee beans: parchment, cherry and graded lots.",
-      description: "Green (unroasted) coffee beans from our estate in the Western Ghats of India, sun-dried at origin and supplied in any quantity within India and worldwide. Arabica: Plantation A and B, Peaberry, Parchment and Cherry. Robusta: Parchment, Cherry AB and Kaapi Royale. Send us the grade, quantity and destination and we reply with a quoted price." }
+    { address: "robusta-coffee", name: "Robusta Coffee", picture: "bean",
+      blurb: "Powder with chicory, parchment and cherry.",
+      description: "Robusta coffee from the Western Ghats of India: powder with chicory added, parchment and cherry. Ask us for a quote in any quantity, in India and worldwide." },
+
+    { address: "black-pepper", name: "Black Pepper", picture: "pepper",
+      blurb: "Black pepper (Piper nigrum), sun-dried.",
+      description: "Black pepper (Piper nigrum) from the Western Ghats of India, with bold aroma and strong pungency. Buy a pack for your kitchen, or ask us for a quote in any quantity, in India and worldwide." }
   ],
 
   products: [
-    /* ---------- COFFEE POWDER ---------- */
-    { id: "arabica", address: "arabica-coffee-powder", collection: "coffee-powders",
+    /* ---------- ARABICA ---------- */
+    { id: "arabica", address: "arabica-coffee-powder", collection: "arabica-coffee",
       name: "Arabica Coffee Powder", tagline: "Smooth, Aromatic & Low Acidity", label: "Ground coffee",
       about: "Arabica coffee powder with chicory added, smooth and aromatic.",
       points: [
@@ -51,7 +54,22 @@ module.exports = {
       ],
       packs: [["500 g", 500, 800], ["1 kg", 1000, 1500]] },
 
-    { id: "robusta-powder", address: "robusta-coffee-powder", collection: "coffee-powders", minKg: 1,
+    { id: "arabica-coffee", address: "arabica-coffee", collection: "arabica-coffee", minKg: 10,
+      name: "Arabica Coffee", tagline: "Shade-grown Arabica from high-altitude estates.", label: "Coffea arabica",
+      about: "Our shade-grown Arabica coffee is cultivated under the native canopy of the Western Ghats at elevations between 3,500–5,000 feet. The cool climate, rich biodiversity, and fertile laterite soil create a smooth, aromatic cup with complex flavour notes — from citrus to chocolate undertones.",
+      specs: [["Origin", "Chikmagalur, Karnataka"], ["Altitude", "3,500–5,000 ft"], ["Process", "Washed / Sun-dried"]],
+      grades: [["Grade", "Form", "Processing", "Packing"],
+        ["AAA", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["AA", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["A", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["AB", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["B", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["PB (Peaberry)", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["C", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["Cherry", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"]] },
+
+    /* ---------- ROBUSTA ---------- */
+    { id: "robusta-powder", address: "robusta-coffee-powder", collection: "robusta-coffee", minKg: 1,
       name: "Robusta Coffee Powder", tagline: "Bold, Strong & Full-Bodied", label: "Ground coffee",
       about: "Robusta coffee powder with chicory added, bold and strong.",
       points: [
@@ -60,76 +78,29 @@ module.exports = {
         "Robusta coffee powder with chicory added. Built for those who love an intense, strong filter coffee or milk decoction."
       ] },
 
-    /* ---------- GREEN COFFEE BEANS: ARABICA ---------- */
-    { id: "arabica-plantation-ab", address: "arabica-plantation-ab", collection: "green-coffee-beans", minKg: 1,
-      name: "Arabica Plantation A and B (Green Beans)", tagline: ARABICA, label: QUOTE,
-      about: "Arabica green coffee beans in the Plantation A and B grades, grown at altitude on our estate.",
-      points: [
-        "Arabica (Coffea arabica) green beans, sun-dried and export quality.",
-        "Plantation grades are sorted by the size of the bean. We supply A and B.",
-        "Supplied in any quantity, within India and worldwide. " + ASK,
-        SPEC
-      ] },
+    { id: "robusta-coffee", address: "robusta-coffee", collection: "robusta-coffee", minKg: 10,
+      name: "Robusta Coffee", tagline: "Full-bodied Robusta beans, ideal for blends.", label: "Coffea canephora",
+      about: "Our Robusta coffee is grown in the Western Ghats, producing beans with a bold, full-bodied character and higher caffeine content. Ideal for espresso blends, instant coffee production, and strong brews — our Robusta delivers consistent quality with every batch.",
+      specs: [["Origin", "Chikmagalur, Karnataka"], ["Altitude", "2,600–3,500 ft"], ["Process", "Washed / Sun-dried"]],
+      grades: [["Grade", "Form", "Processing", "Packing"],
+        ["AAA", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["AA", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["A", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["AB", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["B", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["PB (Peaberry)", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["C", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"],
+        ["Kaapi Royale", "Green / Roasted / Ground", "Machine cleaning & sorting", "10kg / 25kg / 50kg / Custom"]] },
 
-    { id: "arabica-peaberry", address: "arabica-peaberry", collection: "green-coffee-beans", minKg: 1,
-      name: "Arabica Peaberry (Green Beans)", tagline: ARABICA, label: QUOTE,
-      about: "Arabica peaberry green coffee beans, sorted out on their own.",
+    /* ---------- BLACK PEPPER ---------- */
+    { id: "pepper", address: "black-pepper-whole", collection: "black-pepper",
+      name: "Black Pepper (Piper nigrum)", tagline: "Bold, Pungent & Naturally Sun-Cured", label: "Whole dried peppercorns",
+      about: "Whole black pepper (Piper nigrum), sun-dried on our estate.",
       points: [
-        "A peaberry is a round, single bean that forms instead of the usual two flat halves.",
-        "Sorted out as its own grade from our Arabica (Coffea arabica).",
-        "Supplied in any quantity, within India and worldwide. " + ASK,
-        SPEC
-      ] },
-
-    { id: "arabica-parchment", address: "arabica-parchment", collection: "green-coffee-beans", minKg: 1,
-      name: "Arabica Parchment (Green Beans)", tagline: ARABICA, label: QUOTE,
-      about: "Arabica parchment coffee from our estate, supplied in any quantity at a quoted price.",
-      points: [
-        "Arabica (Coffea arabica) coffee beans in parchment, dried at origin.",
-        "Supplied in any quantity, within India and worldwide.",
-        ASK,
-        SPEC
-      ] },
-
-    { id: "arabica-cherry", address: "arabica-cherry", collection: "green-coffee-beans", minKg: 1,
-      name: "Arabica Cherry (Green Beans)", tagline: ARABICA, label: QUOTE,
-      about: "Arabica cherry coffee from our estate, dried whole in the fruit and supplied at a quoted price.",
-      points: [
-        "Arabica (Coffea arabica) coffee dried whole, in the fruit, sun-dried at origin.",
-        "Supplied in any quantity, within India and worldwide.",
-        ASK,
-        SPEC
-      ] },
-
-    /* ---------- GREEN COFFEE BEANS: ROBUSTA ---------- */
-    { id: "robusta-parchment", address: "robusta-parchment", collection: "green-coffee-beans", minKg: 1,
-      name: "Robusta Parchment (Green Beans)", tagline: ROBUSTA, label: QUOTE,
-      about: "Robusta parchment coffee from our estate, supplied in any quantity at a quoted price.",
-      points: [
-        "Robusta (Coffea canephora) coffee beans in parchment, dried at origin.",
-        "Supplied in any quantity, within India and worldwide.",
-        ASK,
-        SPEC
-      ] },
-
-    { id: "robusta-cherry", address: "robusta-cherry", collection: "green-coffee-beans", minKg: 1,
-      name: "Robusta Cherry AB (Green Beans)", tagline: ROBUSTA, label: QUOTE,
-      about: "Robusta cherry coffee from our estate, dried whole in the fruit and sorted into the AB size grade.",
-      points: [
-        "Robusta (Coffea canephora) coffee dried whole, in the fruit, sorted into the AB size grade.",
-        "Supplied in any quantity, within India and worldwide.",
-        ASK,
-        SPEC
-      ] },
-
-    { id: "robusta-kaapi-royale", address: "robusta-kaapi-royale", collection: "green-coffee-beans", minKg: 1,
-      name: "Robusta Kaapi Royale (Green Beans)", tagline: ROBUSTA, label: QUOTE,
-      about: "Our premium Robusta grade for strong, bold filter coffee.",
-      points: [
-        "Robusta (Coffea canephora), our premium grade for strong, bold filter coffee.",
-        "Supplied in any quantity, within India and worldwide. Ask for the current specification.",
-        ASK,
-        SPEC
-      ] }
+        "Harvested at peak maturity from vines climbing our shade trees.",
+        "Naturally sun-dried on clean estate yards to lock in aroma and natural essential oils.",
+        "Bold, unpolished peppercorns, ideal for spice grinders, rasam and everyday seasoning."
+      ],
+      packs: [["500 g", 500, 800], ["1 kg", 1000, 1500]] }
   ]
 };
