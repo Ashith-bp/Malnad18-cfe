@@ -71,6 +71,22 @@ module.exports = {
       "Jammu and Kashmir", "Ladakh", "Andaman and Nicobar Islands", "Lakshadweep"]
   },
 
+  /* ---------- GST on invoices ----------
+     The invoice shows a GST breakdown only when gstin (above) is filled in. gstRate is the percentage included in your prices.
+     Ask your accountant which rate applies to your products and pack types before you rely on it. */
+  gstRate: Number(env.GST_RATE) || 5,
+
+  /* ---------- Order emails (optional). Create a free Brevo account (brevo.com), verify your sender address,
+     copy its API key into Render as BREVO_API_KEY and set MAIL_FROM to the verified address. ---------- */
+  mail: {
+    brevoKey: env.BREVO_API_KEY || "",
+    from: (env.MAIL_FROM || "").trim(),
+    fromName: env.MAIL_FROM_NAME || "Malnad18 Global Trade",
+    adminTo: (env.MAIL_ADMIN || env.ADMIN_EMAIL || "malnad18cfe@gmail.com").trim()
+  },
+
+  welcomeCoupon: "WELCOME10",   // the code shown in the first-visit discount popup (created once, you can change or switch it off in Admin > Coupons)
+
   bulkMinKg: 100,             // shown as the minimum bulk order on grade pages
   maxQtyPerLine: 20,          // above this the customer is asked to use the bulk enquiry form
   sessionDays: 30

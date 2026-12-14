@@ -152,6 +152,36 @@ CREATE TABLE IF NOT EXISTS categories (
   sort INTEGER NOT NULL DEFAULT 0
 );
 `);
+/* ---------- v2: reviews, wishlist, abandoned carts, subscribers, shipping courier ---------- */
+addCol("orders", "courier", "TEXT NOT NULL DEFAULT ''");
+addCol("orders", "shipped_at", "TEXT");
+addCol("orders", "delivered_at", "TEXT");
+db.exec(`
+CREATE TABLE IF NOT EXISTS reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id TEXT NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL,
+  rating INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL,
+  verified INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(product_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS wishlist (
+  user_id INTEGER NOT NULL, product_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, product_id)
+);
+CREATE TABLE IF NOT EXISTS carts (
+  email TEXT PRIMARY KEY, items TEXT NOT NULL, token TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')), reminded INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS subscribers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, source TEXT NOT NULL DEFAULT 'popup',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS email_log (
+  k TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`);
 require("./seed")(db);
 
 module.exports = db;
