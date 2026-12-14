@@ -1,0 +1,48 @@
+MALNAD18 GLOBAL TRADE: NEW FEATURES (NODE VERSION)
+
+WHAT IS NEW (same on the Node and the PHP version)
+
+For customers
+  - Product reviews and star ratings. Logged-in customers can review a product. Verified buyers (who paid for it) go live at once, other reviews wait for your approval in Admin > Reviews. Ratings show on product cards, the product page and in Google results.
+  - Wishlist. A heart on every product. Guests are remembered in the browser and saved to their account when they log in. Account > Wishlist lists them.
+  - Shop page: sort by price or top rated, "In stock only" filter (search, collection filters and "You may also like" were already there).
+  - Order progress bar (Placed, Paid, Packed, Shipped, Delivered) and a "Track parcel" button with the courier and tracking number.
+  - Printable invoice for every paid order (View invoice, then Print or save as PDF). It shows a GST breakdown only when your GSTIN is filled in.
+  - Welcome offer popup on the first visit: asks for an email and shows the code WELCOME10 (10% off orders of Rs 500 or more, up to Rs 200 off). It is created once as a normal coupon. Change, switch off or delete it in Admin > Coupons.
+
+For you (Admin)
+  - Overview tab: what to do now, sales today / 7 days / 30 days, a 14 day sales chart, best sellers.
+  - Orders: choose the courier and type the tracking number, then set Shipped. The customer gets an email with a tracking link.
+  - Reviews tab: approve, hide, reject or delete.
+  - Customers and carts tab: carts left behind and the welcome-offer email list.
+  - Reports tab: sales and GST report (CSV for Excel, by date range) and a customer list (CSV).
+
+Emails (need a one-time setup, see below)
+  - To the customer: order received (bank transfer, with your bank details), payment received, shipped (with tracking link), delivered, cancelled.
+  - To you: a copy of every new order.
+  - One reminder 3 hours after a customer leaves a cart without ordering (only when they gave an email at checkout or were logged in).
+  - Welcome code email.
+Without the email setup nothing is sent and nothing breaks.
+
+IMPORTANT TO CHECK
+  - GST: the invoice and the sales report assume the GST rate in settings (5 percent) is already included in your prices. Ask your accountant which rate applies to your products, then change it. Until your GSTIN is filled in the invoice says "Invoice" and shows no GST lines.
+  - Courier tracking links go to each courier's own tracking page (Shiprocket links straight to the parcel). Open one of each once to check that they still work.
+  - The abandoned-cart email and the review emails say nothing about discounts. If you want a discount code in the reminder, tell me.
+
+HOW TO SWITCH ON EMAILS (about 10 minutes, free)
+  1. Make a free account at brevo.com. Add and verify a sender address (for example orders@yourdomain.com, or your Gmail).
+  2. In Brevo open SMTP and API > API Keys and create a key.
+  3. In Render open your service > Environment and add:
+       BREVO_API_KEY   = the key
+       MAIL_FROM       = the verified sender address
+       MAIL_FROM_NAME  = Malnad18 Global Trade       (optional)
+       MAIL_ADMIN      = the address that should get a copy of every order  (optional, default is your admin email)
+       SITE_URL        = https://your-site-address     (needed so the links in emails are right)
+  4. Save. Render restarts. Open Admin > Overview and press "Send me a test email".
+Other optional settings: GST_RATE (default 5).
+Free Render note: the abandoned-cart reminder runs while the site is awake. A site that sleeps sends reminders late.
+
+HOW TO UPDATE YOUR GITHUB REPO
+  Upload everything from this zip over your repo (same folder structure). New files: server/extras.js, public/invoice.html, public/js/invoice.js, NEW-FEATURES.txt.
+  Changed: server.js, server/db.js, server/config.js, public/css/styles.css, public/js/*.js, public/*.html.
+  Your data is kept. The database is upgraded by itself on the first start.

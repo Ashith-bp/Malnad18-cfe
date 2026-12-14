@@ -9,6 +9,7 @@ const db = require("./server/db");
 const auth = require("./server/auth");
 const cf = require("./server/cashfree");
 const U = require("./server/util");
+const X = require("./server/extras");
 const { fail } = U;
 
 const app = express();
@@ -72,12 +73,14 @@ function productImage(p) {
 function catalog() {
   const ps = db.prepare("SELECT * FROM products ORDER BY sort, id").all();
   const vs = db.prepare("SELECT * FROM variants ORDER BY grams").all();
+  const ratings = X.ratingMap();
   return ps.map((p) => {
     const variants = vs.filter((v) => v.product_id === p.id).map((v) => ({ id: v.id, label: v.label, grams: v.grams, price: v.price, inStock: !!v.in_stock }));
     return {
       id: p.id, slug: p.slug || p.id, category: p.category, name: p.name, tag: p.tag, art: p.art, image: productImage(p), tagline: p.tagline,
       description: p.description, moqKg: p.moq_kg || cfg.bulkMinKg,
       mode: variants.length ? "buy" : "quote",       /* products with a priced pack size are sold online, the rest are price on request */
+      rating: ratings[p.id] || { avg: 0, count: 0 },
       variants
     };
   });
@@ -97,6 +100,7 @@ app.get("/api/catalog", (req, res) => {
     products: catalog(),
     categories: categories(),
     bulkMinKg: cfg.bulkMinKg,
+    welcome: X.welcomeOffer(), gstRate: cfg.gstRate, homeState: cfg.shipping.homeState,
     businessTypes: BUSINESS_TYPES,
     states: U.STATES,
     freeAbove: cfg.shipping.freeAbove,
@@ -292,7 +296,8 @@ function publicOrder(o) {
     name: o.name, phone: o.phone, email: o.email,
     address: { line1: o.line1, line2: o.line2, city: o.city, state: o.state, pincode: o.pincode },
     items: o.items.map((i) => ({ name: i.name, label: i.label, price: i.price, qty: i.qty })),
-    tracking: o.tracking, createdAt: o.created_at, paidAt: o.paid_at
+    tracking: o.tracking, courier: X.trackInfo(o).courier, trackUrl: X.trackInfo(o).trackUrl,
+    createdAt: o.created_at, paidAt: o.paid_at, shippedAt: o.shipped_at || null, deliveredAt: o.delivered_at || null
   };
 }
 function sameToken(a, b) {
@@ -328,6 +333,7 @@ function markPaid(o, paymentId) {
   const r = db.prepare("UPDATE orders SET status='paid', paid_at=datetime('now'), cf_payment_id=? WHERE id=? AND status IN ('pending_payment','payment_failed','awaiting_transfer')")
     .run(paymentId || null, o.id);
   if (r.changes && o.coupon) db.prepare("UPDATE coupons SET used = used + 1 WHERE code=?").run(o.coupon);
+  if (r.changes) { try { X.dropCart(o.email); X.notifyPaid(loadOrder(o.id)); } catch (e) { console.error("notify failed", e.message); } }
 }
 
 /* Ask Cashfree what really happened. This is the only place an order becomes 'paid' (besides the test-mode page). */
@@ -383,6 +389,8 @@ app.post("/api/orders", auth.limit("order", 20, 600000), wrap(async (req, res) =
         .run(userId, a.name, a.phone, a.line1, a.line2, a.city, a.state, a.pincode, has === 0 ? 1 : 0);
     }
   })();
+  X.dropCart(email);
+  if (viaBank) { try { X.notifyPlaced(loadOrder(id), bankInfo()); } catch (e) { console.error("notify failed", e.message); } }
   if (viaBank) return res.json({ orderId: id, token, mode: "bank", orderUrl: "/order.html?id=" + id + "&t=" + token });
   let pay;
   try { pay = await startPayment(loadOrder(id), req); }
@@ -474,22 +482,28 @@ admin.get("/orders", (req, res) => {
   const rows = st
     ? db.prepare("SELECT id FROM orders WHERE status=? ORDER BY created_at DESC LIMIT 300").all(st)
     : db.prepare("SELECT id FROM orders ORDER BY created_at DESC LIMIT 300").all();
-  res.json({ orders: rows.map((r) => publicOrder(loadOrder(r.id))) });
+  res.json({ orders: rows.map((r) => publicOrder(loadOrder(r.id))), couriers: X.COURIERS.map((c) => ({ id: c.id, name: c.name })) });
 });
 admin.patch("/orders/:id", wrap(async (req, res) => {
   const o = loadOrder(U.str(req.params.id, 20));
   if (!o) throw fail(404, "Order not found.");
   const status = U.str(req.body.status, 20);
   const tracking = U.str(req.body.tracking, 120);
+  const cid = U.str(req.body.courier, 20);
+  const courier = X.COURIERS.some((c) => c.id === cid) ? cid : "";
   const allowed = ["awaiting_transfer", "paid", "packed", "shipped", "delivered", "cancelled"];
   if (allowed.indexOf(status) < 0) throw fail(400, "Choose a valid status.");
-  if (status === o.status && o.status === "awaiting_transfer") { db.prepare("UPDATE orders SET tracking=? WHERE id=?").run(tracking, o.id); return res.json({ ok: true }); }
-  if (o.status === "awaiting_transfer" && status === "paid") { markPaid(o, "BANK-" + Date.now()); db.prepare("UPDATE orders SET tracking=? WHERE id=?").run(tracking, o.id); return res.json({ ok: true }); }
+  const setTrack = () => db.prepare("UPDATE orders SET tracking=?, courier=? WHERE id=?").run(tracking, courier, o.id);
+  if (status === o.status && o.status === "awaiting_transfer") { setTrack(); return res.json({ ok: true }); }
+  if (o.status === "awaiting_transfer" && status === "paid") { markPaid(o, "BANK-" + Date.now()); setTrack(); return res.json({ ok: true }); }
   if (status === "awaiting_transfer") throw fail(400, "Choose a valid status.");
   if (status === "paid") throw fail(400, "Only a bank-transfer order that is waiting for money can be marked as paid.");
   const unpaid = o.status === "pending_payment" || o.status === "payment_failed" || o.status === "awaiting_transfer";
   if (unpaid && status !== "cancelled") throw fail(400, "This order has not been paid yet.");
-  db.prepare("UPDATE orders SET status=?, tracking=? WHERE id=?").run(status, tracking, o.id);
+  db.prepare("UPDATE orders SET status=?, tracking=?, courier=? WHERE id=?").run(status, tracking, courier, o.id);
+  if (status === "shipped" || status === "delivered") db.prepare("UPDATE orders SET shipped_at=datetime('now') WHERE id=? AND shipped_at IS NULL").run(o.id);
+  if (status === "delivered") db.prepare("UPDATE orders SET delivered_at=datetime('now') WHERE id=? AND delivered_at IS NULL").run(o.id);
+  if (status === "shipped" || status === "delivered" || status === "cancelled") { try { X.notifyStatus(loadOrder(o.id), status); } catch (e) { console.error("notify failed", e.message); } }
   res.json({ ok: true });
 }));
 admin.get("/enquiries", (req, res) => res.json({ enquiries: db.prepare("SELECT * FROM enquiries ORDER BY id DESC LIMIT 300").all() }));
@@ -577,6 +591,7 @@ admin.post("/slabs", (req, res) => {
   res.json({ ok: true });
 });
 admin.delete("/slabs/:id", (req, res) => { db.prepare("DELETE FROM slabs WHERE id=?").run(Number(req.params.id)); res.json({ ok: true }); });
+X.register(app, admin, wrap);
 app.use("/api/admin", admin);
 
 /* ---------- pages ---------- */
@@ -608,18 +623,18 @@ function sendPage(req, res, file, meta) {
 }
 const addressObj = () => ({ "@type": "PostalAddress", streetAddress: cfg.addressLines[0], addressLocality: "Chikkamagaluru", addressRegion: "Karnataka", postalCode: "577133", addressCountry: "IN" });
 const storeLd = (o) => ({ "@context": "https://schema.org", "@type": "Store", name: cfg.brand, url: o, image: o + "/assets/og-malnad18.jpg", logo: o + "/assets/logo.png",
-  description: "Arabica and Robusta coffee and black pepper grown on our estate in Chikkamagaluru, Karnataka. Sold by the pack across India, and in bulk and for export worldwide.",
+  description: "Arabica and Robusta coffee powder and green coffee beans grown on our estate in Chikkamagaluru, Karnataka. Sold by the pack across India, and in bulk and for export worldwide.",
   telephone: cfg.phoneTel, email: cfg.email, address: addressObj(), areaServed: "IN" });
 
 const BRAND = cfg.brand;
-app.get("/grades", (req, res) => res.redirect(301, "/shop"));
+app.get("/grades", (req, res) => res.redirect(301, "/collections/green-coffee-beans"));
 const STATIC_PAGES = {
-  "/": ["index.html", BRAND + " | Pure Estate Coffee and Kalumenasu Black Pepper from Chikkamagaluru", "Pure Arabica and Robusta coffee powder and sun-dried Kalumenasu black pepper from our Chikkamagaluru estate. Buy online by the pack or order in bulk or for export worldwide."],
-  "/shop": ["shop.html", "Shop coffee and black pepper online | " + BRAND, "Browse Arabica and Robusta coffee powder, parchment and cherry, and black pepper from the Western Ghats of India. Buy online or ask for a bulk price."],
-  "/collections": ["collections.html", "Collections | " + BRAND, "Shop by category: coffee powders, Arabica coffee, Robusta coffee and black pepper from our estate in Chikmagalur."],
-  "/bulk": ["bulk.html", "Bulk and export supply, India and worldwide | " + BRAND, "Sun-dried, export-quality Arabica and Robusta coffee beans, coffee powder and black pepper supplied in any quantity within India and worldwide. Send an enquiry for a quoted price."],
-  "/about": ["about.html", "Our estate in Chikmagalur | " + BRAND, "The story of Malnad18 Global Trade in Billenahalli, Chikkamagaluru, where we grow coffee and black pepper, dry it in the sun and pack it ourselves."],
-  "/faq": ["faq.html", "Questions and answers | " + BRAND, "Answers about ordering, payment, delivery, bulk orders and our coffee and pepper."],
+  "/": ["index.html", BRAND + " | Arabica and Robusta Coffee Powder and Green Coffee Beans from Chikkamagaluru", "Arabica and Robusta coffee powder and green coffee beans from our Chikkamagaluru estate. Buy online by the pack or order in bulk or for export worldwide."],
+  "/shop": ["shop.html", "Shop coffee powder and green coffee beans online | " + BRAND, "Browse Arabica and Robusta coffee powder and green coffee beans from the Western Ghats of India. Buy online or ask for a bulk price."],
+  "/collections": ["collections.html", "Collections | " + BRAND, "Shop by category: Arabica and Robusta coffee powder, and green coffee beans from our estate in Chikmagalur."],
+  "/bulk": ["bulk.html", "Bulk and export supply, India and worldwide | " + BRAND, "Sun-dried, export-quality Arabica and Robusta green coffee beans and coffee powder supplied in any quantity within India and worldwide. Send an enquiry for a quoted price."],
+  "/about": ["about.html", "Our estate in Chikmagalur | " + BRAND, "The story of Malnad18 Global Trade in Billenahalli, Chikkamagaluru, where we grow coffee, dry it in the sun and pack it ourselves."],
+  "/faq": ["faq.html", "Questions and answers | " + BRAND, "Answers about ordering, payment, delivery, bulk orders and our coffee powder and green coffee beans."],
   "/contact": ["contact.html", "Contact us | " + BRAND, "Contact Malnad18 Global Trade by phone, WhatsApp or email, or find our estate address in Billenahalli, Chikkamagaluru, Karnataka."],
   "/privacy": ["privacy.html", "Privacy policy | " + BRAND, "How " + BRAND + " collects and uses your information."],
   "/terms": ["terms.html", "Terms and conditions | " + BRAND, "The terms for buying from " + BRAND + "."],
@@ -646,6 +661,7 @@ app.get("/products/:slug", (req, res, next) => {
   const ld = { "@context": "https://schema.org", "@type": "Product", name: p.name, description: String(p.description).split("\n")[0], brand: { "@type": "Brand", name: cfg.brand }, url,
     category: (categories().filter((c) => c.slug === p.category)[0] || {}).name || "" };
   if (p.image) ld.image = abs(o, p.image);
+  if (p.rating && p.rating.count) ld.aggregateRating = { "@type": "AggregateRating", ratingValue: p.rating.avg, reviewCount: p.rating.count };
   if (p.mode === "buy") {
     const prices = p.variants.map((v) => v.price);
     ld.offers = { "@type": "AggregateOffer", priceCurrency: "INR", lowPrice: Math.min.apply(null, prices), highPrice: Math.max.apply(null, prices), offerCount: prices.length,
@@ -689,6 +705,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(500).json({ error: "Something went wrong on our side. Please try again." });
 });
 
+X.init();
 const hasAdmin = auth.seedAdmin();
 app.listen(cfg.port, () => {
   console.log("\n" + cfg.brand + " shop running on http://localhost:" + cfg.port);
