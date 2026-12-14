@@ -5,7 +5,7 @@
   var page = document.body.getAttribute("data-page");
   var MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
   /* Months you harvest: 0 = January ... 11 = December. Edit to match your estate. */
-  var HARVEST = [["Arabica", [10, 11, 0], "arabica"], ["Robusta", [0, 1, 2], "robusta"]];
+  var HARVEST = [["Arabica", [10, 11, 0], "arabica"], ["Robusta", [0, 1, 2], "robusta"], ["Pepper", [11, 0, 1, 2], "pepper"]];
 
   function catCard(c) {
     var n = BE.productsIn(c.slug).length;
@@ -18,9 +18,22 @@
   }
   function descHtml(text) {
     var lines = String(text || "").split("\n"), intro = [], pts = [];
-    lines.forEach(function (l) { if (l.indexOf("• ") === 0) pts.push(l.slice(2)); else if (l.trim()) intro.push(l); });
+    lines.forEach(function (l) { if (l.indexOf("• ") === 0) pts.push(l.slice(2)); else if (l.indexOf("@ ") === 0 || l.indexOf("# ") === 0) return; else if (l.trim()) intro.push(l); });
     return intro.map(function (l) { return "<p>" + esc(l) + "</p>"; }).join("") +
       (pts.length ? '<ul class="desc-points">' + pts.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" : "");
+  }
+  function descParts(text) {
+    var spec = [], rows = [];
+    String(text || "").split("\n").forEach(function (l) {
+      if (l.indexOf("@ ") === 0) spec.push(l.slice(2).split(" | "));
+      else if (l.indexOf("# ") === 0) rows.push(l.slice(2).split(" | "));
+    });
+    return { spec: spec, rows: rows };
+  }
+  function gradeTable(rows) {
+    if (!rows.length) return "";
+    return '<div class="table-scroll"><table class="grade-table"><thead><tr>' + rows[0].map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.slice(1).map(function (r) { return "<tr>" + r.map(function (c, i) { return (i === 0 ? "<th scope=\"row\">" : "<td>") + esc(c) + (i === 0 ? "</th>" : "</td>"); }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
   }
   function setMeta(title) { document.title = title + " | " + BE.cat.brand; }
   function notFound(host, what) {
@@ -70,7 +83,14 @@
         var n = cat.products.filter(function (p) { return p.category === c.slug; }).length;
         return '<a class="coll-tile" href="/collections/' + esc(c.slug) + '" data-reveal><img src="' + esc(c.image || "") + '" alt="" loading="lazy"><span class="coll-label"><b>' + esc(c.name) + '</b><i>' + n + (n === 1 ? " product" : " products") + '</i></span></a>';
       }).join("");
-      var pp = $("powderPrice"), pep = cat.products.filter(function (p) { return p.category === "coffee-powders" && p.mode === "buy"; })[0];
+      var feat = $("featGrid");
+      if (feat) feat.innerHTML = ["arabica-coffee", "robusta-coffee"].map(function (sl) { return cat.products.filter(function (p) { return p.slug === sl; })[0]; }).filter(Boolean).map(function (p) {
+        var href = "/products/" + encodeURIComponent(p.slug);
+        return '<article class="pcard feat-card" data-reveal><a class="pcard-media" href="' + href + '" tabindex="-1" aria-hidden="true">' + BE.mediaHtml(p) + '</a>' +
+          '<div class="pcard-body"><h3><a href="' + href + '">' + esc(p.name) + '</a></h3><p class="botanical">' + esc(p.tag) + '</p><p class="tagline">' + esc(p.tagline) + '</p>' +
+          '<div class="pcard-foot"><a class="btn small outline-dark" href="' + href + '">View Grades &amp; Details →</a></div></div></article>';
+      }).join("");
+      var pp = $("pepperPrice"), pep = cat.products.filter(function (p) { return p.category === "black-pepper" && p.mode === "buy"; })[0];
       if (pp && pep) pp.innerHTML = pep.variants.map(function (v) { return "<span><b>" + esc(v.label) + "</b> " + inr(v.price) + "</span>"; }).join("");
       BE.enquiryForm($("enqHost"), { full: true, pickProduct: true, product: "Several products", kg: 10 });
     },
@@ -159,8 +179,11 @@
       var specRows = [["Origin", "Chikkamagalur, Karnataka"], ["Processing", "Sun-dried"], ["Quality", "Export quality"], ["Category", c ? c.name : ""]];
       if (buy) specRows.push(["Pack sizes", p.variants.map(function (v) { return v.label; }).join(", ")], ["Storage", "Airtight container, cool and dry"]);
       else specRows.push(["Supply", "From " + (p.moqKg || cat.bulkMinKg) + " kg"], ["Specification", "Confirmed with your quotation"]);
+      var dp = descParts(p.description);
+      if (dp.spec.length) specRows = dp.spec;
       $("pdLower").innerHTML = '<div><h2>About this product</h2>' + descHtml(p.description) + '<p style="margin-top:14px">Questions about this product? <a data-bind="wa-link" data-msg="Hello ' + esc(cat.brand) + ', I have a question about ' + esc(p.name) + '." href="#">Ask us on WhatsApp</a> or <a href="/contact">contact us</a>.</p></div>' +
-        '<div><h2>Details</h2><dl class="specs">' + specRows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl></div>";
+        '<div><h2>Details</h2><dl class="specs">' + specRows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl></div>" +
+        (dp.rows.length ? '<div class="pd-grades"><h2>Available Grades</h2>' + gradeTable(dp.rows) + "</div>" : "");
       var wa = document.querySelector("#pdLower [data-bind=wa-link]");
       if (wa) { wa.setAttribute("href", BE.wa(wa.getAttribute("data-msg"))); wa.setAttribute("target", "_blank"); wa.setAttribute("rel", "noopener"); }
 
