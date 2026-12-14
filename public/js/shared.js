@@ -55,8 +55,58 @@
       save();
     },
     remove: function (id) { cart = cart.filter(function (c) { return c.variantId !== id; }); save(); },
-    clear: function () { cart = []; save(); }
+    clear: function () { cart = []; save(); },
+    replace: function (list) { cart = (list || []).map(function (c) { return { variantId: c.variantId, qty: Math.min(20, Math.max(1, Math.floor(Number(c.qty)))) }; }); save(); }
   };
+
+  /* ---------- star ratings ---------- */
+  BE.stars = function (avg, count, big) {
+    if (!count) return big ? '<span class="rating none">No reviews yet</span>' : "";
+    return '<span class="rating' + (big ? " big" : "") + '" title="' + avg + ' out of 5"><span class="stars" style="--pct:' + Math.round(avg / 5 * 100) + '%" role="img" aria-label="' + avg + ' out of 5 stars"></span><span class="rcount">' + avg.toFixed(1) + " (" + count + ")</span></span>";
+  };
+
+  /* ---------- wishlist: kept in the browser for guests, on the server for logged-in customers ---------- */
+  var WSTORE = "malnad-wish-v1", wishSet = {};
+  function localWish() { try { return JSON.parse(localStorage.getItem(WSTORE) || "[]").filter(function (x) { return typeof x === "string"; }); } catch (e) { return []; } }
+  function saveLocalWish() { try { localStorage.setItem(WSTORE, JSON.stringify(Object.keys(wishSet))); } catch (e) { /* private mode */ } }
+  BE.wish = {
+    has: function (id) { return !!wishSet[id]; },
+    ids: function () { return Object.keys(wishSet); },
+    load: function () {
+      var local = localWish();
+      if (!BE.user) { local.forEach(function (i) { wishSet[i] = 1; }); return Promise.resolve(); }
+      return BE.api("/api/me/wishlist").then(function (d) {
+        d.ids.forEach(function (i) { wishSet[i] = 1; });
+        var add = local.filter(function (i) { return !wishSet[i]; });
+        add.forEach(function (i) { wishSet[i] = 1; });
+        try { localStorage.removeItem(WSTORE); } catch (e) { /* ignore */ }
+        return Promise.all(add.map(function (i) { return BE.api("/api/me/wishlist/" + encodeURIComponent(i), { method: "POST" }).catch(function () {}); }));
+      }).catch(function () {});
+    },
+    toggle: function (id) {
+      var on = !wishSet[id];
+      if (on) wishSet[id] = 1; else delete wishSet[id];
+      if (BE.user) BE.api("/api/me/wishlist/" + encodeURIComponent(id), { method: on ? "POST" : "DELETE" }).catch(function () {});
+      else saveLocalWish();
+      document.dispatchEvent(new Event("wish-change"));
+      return on;
+    },
+    button: function (id, name) {
+      var on = !!wishSet[id];
+      return '<button type="button" class="wish" data-wish="' + BE.esc(id) + '" aria-pressed="' + on + '" aria-label="' + (on ? "Remove " : "Save ") + BE.esc(name || "product") + (on ? " from your wishlist" : " to your wishlist") + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.5 3 5 6.4 5c2 0 3.5 1.1 4.3 2.6h.6C12.1 6.100 13.600 5 15.600 5 19 5 20.800 8.500 19.500 11.800 17.500 16.400 12 21 12 21z"/></svg></button>';
+    }
+  };
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button[data-wish]");
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var on = BE.wish.toggle(b.getAttribute("data-wish"));
+    Array.prototype.forEach.call(document.querySelectorAll('button[data-wish="' + b.getAttribute("data-wish") + '"]'), function (x) {
+      x.setAttribute("aria-pressed", on);
+      x.setAttribute("aria-label", (on ? "Remove from" : "Save to") + " your wishlist");
+    });
+    BE.snack(on ? "Saved to your wishlist" : "Removed from your wishlist");
+  });
 
   /* ---------- snack bar ---------- */
   var snackTimer;
@@ -108,8 +158,8 @@
   };
   BE.productCard = function (p) {
     var href = "/products/" + encodeURIComponent(p.slug), buy = p.mode === "buy";
-    return '<article class="pcard"><a class="pcard-media" href="' + href + '" tabindex="-1" aria-hidden="true">' + BE.mediaHtml(p) + '<span class="chip">' + BE.esc(p.tag) + "</span></a>" +
-      '<div class="pcard-body"><h3><a href="' + href + '">' + BE.esc(p.name) + "</a></h3>" +
+    return '<article class="pcard"><a class="pcard-media" href="' + href + '" tabindex="-1" aria-hidden="true">' + BE.mediaHtml(p) + '<span class="chip">' + BE.esc(p.tag) + "</span></a>" + BE.wish.button(p.id, p.name) +
+      '<div class="pcard-body"><h3><a href="' + href + '">' + BE.esc(p.name) + "</a></h3>" + BE.stars((p.rating || {}).avg, (p.rating || {}).count) +
       '<p class="tagline">' + BE.esc(p.tagline) + "</p>" +
       '<div class="pcard-foot"><span class="pcard-price' + (buy ? "" : " quote") + '">' + BE.esc(BE.priceLabel(p)) + '</span><a class="btn small ' + (buy ? "cherry" : "outline-dark") + '" href="' + href + '">' + (buy ? "Choose pack" : "Get a quote") + "</a></div></div></article>";
   };
@@ -206,7 +256,7 @@
       '<footer class="band roast site-foot"><div class="wrap">' +
       '<div class="foot-grid">' +
       '<div class="foot-brand"><div class="foot-logo"><img src="/assets/logo.png" alt="" width="64" height="64"><b>' + BE.esc(cat.brand) + "</b></div>" +
-      "<p>Arabica and Robusta coffee and black pepper from the Western Ghats of India. Sold by the pack across India, and in bulk and for export worldwide.</p></div>" +
+      "<p>Arabica and Robusta coffee powder and green coffee beans from the Western Ghats of India. Sold by the pack across India, and in bulk and for export worldwide.</p></div>" +
       '<div><h3>Shop</h3><ul>' + shop + '<li><a href="/shop">All products</a></li></ul></div>' +
       '<div><h3>Company</h3><ul><li><a href="/about">About our estate</a></li><li><a href="/bulk">Bulk and export</a></li><li><a href="/faq">Questions and answers</a></li><li><a href="/contact">Contact us</a></li><li><a href="/account.html">Track your order</a></li></ul></div>' +
       '<div><h3>Policies</h3><ul><li><a href="/shipping-policy">Shipping and delivery</a></li><li><a href="/refund-policy">Refunds and cancellations</a></li><li><a href="/privacy">Privacy policy</a></li><li><a href="/terms">Terms and conditions</a></li></ul></div>' +
@@ -219,7 +269,7 @@
       '<div class="foot-bottom"><p>&copy; ' + y + " " + BE.esc(cat.legalName || cat.brand) + ". All rights reserved.</p>" +
       "<p>" + (legal.length ? legal.join(" · ") + " · " : "") + "Secure payments by Cashfree. Prices are in Indian rupees.</p></div>" +
       "</div></footer>" +
-      '<a class="wa-float" href="' + BE.esc(BE.wa("Hello " + cat.brand + ", I have a question about your coffee and pepper.")) + '" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">' + WA_ICON + "<span>Chat on WhatsApp</span></a>"
+      '<a class="wa-float" href="' + BE.esc(BE.wa("Hello " + cat.brand + ", I have a question about your coffee powder and green coffee beans.")) + '" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">' + WA_ICON + "<span>Chat on WhatsApp</span></a>"
     );
   }
   var drawerHtml =
@@ -264,7 +314,7 @@
     });
     if (!n) {
       host.innerHTML = '<p class="empty">Your cart is empty. Choose a pack and select Add to cart.</p>';
-      foot.innerHTML = '<a class="btn outline-dark full" href="/shop">Browse coffee and pepper</a>';
+      foot.innerHTML = '<a class="btn outline-dark full" href="/shop">Browse coffee</a>';
     } else {
       host.innerHTML = rows;
       var left = CAT.freeAbove - subtotal;
@@ -295,6 +345,63 @@
     d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
     if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  /* A link from a reminder email (?recover=...) puts the saved cart back and opens checkout */
+  function recoverCart() {
+    var t = new URLSearchParams(location.search).get("recover");
+    if (!t) return Promise.resolve();
+    return BE.api("/api/cart/recover?t=" + encodeURIComponent(t)).then(function (d) {
+      if (d.items && d.items.length) BE.cart.replace(d.items);
+      try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ }
+      if (location.pathname.indexOf("checkout") < 0) location.href = "/checkout.html";
+    }).catch(function () { try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ } });
+  }
+  /* Logged-in customers: remember the cart on the server so we can send one reminder if they leave without paying */
+  var syncTimer;
+  BE.saveCartForEmail = function (email) {
+    var items = BE.cart.items();
+    return BE.api("/api/cart/save", { method: "POST", body: { items: items, email: email || "" } }).catch(function () {});
+  };
+  function syncCartForUser() {
+    if (!BE.user || BE.user.isAdmin) return;
+    document.addEventListener("cart-change", function () { clearTimeout(syncTimer); syncTimer = setTimeout(function () { BE.saveCartForEmail(); }, 5000); });
+  }
+
+  /* First-visit welcome offer */
+  function welcomePopup() {
+    var skip = /^\/(checkout|order|account|login|mock-pay|invoice)/.test(location.pathname) || !document.body.getAttribute("data-page");
+    var w = CAT.welcome;
+    if (skip || !w || BE.user) return;
+    try { var seen = Number(localStorage.getItem("malnad-welcome") || 0); if (seen && Date.now() - seen < 14 * 86400000) return; } catch (e) { return; }
+    var off = w.kind === "percent" ? w.value + "% off" : BE.inr(w.value) + " off";
+    function open() {
+      if (BE.$("welcomeBox")) return;
+      document.body.insertAdjacentHTML("beforeend",
+        '<div class="welcome-ov" id="welcomeBox"><div class="welcome" role="dialog" aria-modal="true" aria-labelledby="welTitle"><button type="button" class="welcome-x" id="welX" aria-label="Close">&times;</button>' +
+        '<h2 id="welTitle">Get ' + BE.esc(off) + ' your first order</h2>' +
+        '<p>' + (w.minSubtotal ? "On orders of " + BE.inr(w.minSubtotal) + " or more. " : "") + 'Enter your email and we show you the code. No spam, only news about harvests and offers.</p>' +
+        '<form id="welForm" novalidate><label class="sr-only" for="welEmail">Email address</label><input id="welEmail" type="email" placeholder="you@example.com" autocomplete="email" required>' +
+        '<button type="submit" class="btn cherry full">Show my code</button></form><p class="error" id="welErr" role="alert"></p></div></div>');
+      var box = BE.$("welcomeBox");
+      function close() { box.remove(); try { localStorage.setItem("malnad-welcome", String(Date.now())); } catch (e) { /* ignore */ } }
+      BE.$("welX").addEventListener("click", close);
+      box.addEventListener("click", function (e) { if (e.target === box) close(); });
+      document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { document.removeEventListener("keydown", esc); if (BE.$("welcomeBox")) close(); } });
+      BE.$("welEmail").focus();
+      BE.$("welForm").addEventListener("submit", function (e) {
+        e.preventDefault(); BE.$("welErr").textContent = "";
+        BE.api("/api/subscribe", { method: "POST", body: { email: BE.$("welEmail").value } }).then(function (d) {
+          BE.$("welForm").outerHTML = '<div class="welcome-code"><span>Your code</span><b id="welCode">' + BE.esc(d.code) + '</b><button type="button" class="btn forest-btn small" id="welCopy">Copy code</button><p class="small">Enter it at checkout. We also emailed it to you.</p></div>';
+          BE.$("welCopy").addEventListener("click", function () { try { navigator.clipboard.writeText(d.code); BE.$("welCopy").textContent = "Copied"; } catch (x) { /* ignore */ } });
+          try { localStorage.setItem("malnad-welcome", String(Date.now())); } catch (x) { /* ignore */ }
+        }).catch(function (err) { BE.$("welErr").textContent = err.message; });
+      });
+    }
+    var fired = false;
+    function go() { if (fired) return; fired = true; open(); }
+    setTimeout(go, 15000);
+    document.addEventListener("mouseout", function (e) { if (!e.relatedTarget && e.clientY < 5) go(); });
   }
 
   /* Call once per page. Resolves with { cat, user }. */
@@ -332,7 +439,10 @@
       mb.addEventListener("click", function () { var o = menu.classList.toggle("open"); mb.setAttribute("aria-expanded", o); mb.textContent = o ? "Close" : "Menu"; });
       menu.addEventListener("click", function (e) { if (e.target.tagName === "A") { menu.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); mb.textContent = "Menu"; } });
       document.addEventListener("keydown", function (e) { if (e.key === "Escape" && menu.classList.contains("open")) { menu.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); mb.textContent = "Menu"; mb.focus(); } });
-      return { cat: CAT, user: BE.user };
+      return recoverCart().then(function () { return BE.wish.load(); }).then(function () {
+        syncCartForUser(); welcomePopup();
+        return { cat: CAT, user: BE.user };
+      });
     }).catch(function () {
       var h = BE.$("siteHeader");
       if (h) h.innerHTML = '<div class="testbar">We could not load the shop. Check your connection and refresh the page.</div>';
@@ -371,6 +481,21 @@
   BE.statusLabel = function (s) {
     return { pending_payment: "Waiting for payment", awaiting_transfer: "Waiting for bank transfer", payment_failed: "Payment not completed", paid: "Paid, getting packed", packed: "Packed", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancelled" }[s] || s;
   };
+  BE.timeline = function (o) {
+    if (o.status === "cancelled") return "";
+    var n = { pending_payment: 1, awaiting_transfer: 1, payment_failed: 1, paid: 2, packed: 3, shipped: 4, delivered: 5 }[o.status] || 1;
+    var steps = [["Placed", o.createdAt], ["Paid", o.paidAt], ["Packed", ""], ["Shipped", o.shippedAt], ["Delivered", o.deliveredAt]];
+    return '<ol class="timeline" aria-label="Order progress">' + steps.map(function (s, i) {
+      return '<li class="' + (i < n ? "done" : "") + '"' + (i === n - 1 ? ' aria-current="step"' : "") + ">" + s[0] + (i < n && s[1] ? "<small>" + BE.esc(BE.date(s[1])) + "</small>" : "") + "</li>";
+    }).join("") + "</ol>";
+  };
+  BE.trackBox = function (o) {
+    if (!o.tracking && !o.courier) return "";
+    return '<div class="track-box"><div><span class="muted">' + (o.courier ? BE.esc(o.courier) + ", tracking number" : "Tracking") + '</span><br><b>' + BE.esc(o.tracking || "will be added soon") + "</b></div>" +
+      (o.trackUrl ? '<a class="btn forest-btn small" href="' + BE.esc(o.trackUrl) + '" target="_blank" rel="noopener">Track parcel</a>' : "") + "</div>";
+  };
+  BE.hasInvoice = function (o) { return ["paid", "packed", "shipped", "delivered"].indexOf(o.status) > -1; };
+  BE.invoiceUrl = function (o, t) { return "/invoice.html?id=" + encodeURIComponent(o.id) + (t ? "&t=" + encodeURIComponent(t) : ""); };
   BE.date = function (s) {
     if (!s) return "";
     var d = new Date(String(s).replace(" ", "T") + "Z");

@@ -34,7 +34,7 @@
     }
     var canPay = o.status === "pending_payment" || o.status === "payment_failed";
     $("orderBody").innerHTML =
-      '<div class="status-hero"><h1>' + esc(head) + '</h1><p><span class="pill ' + esc(o.status) + '">' + esc(BE.statusLabel(o.status)) + "</span> Order <b>" + esc(o.id) + "</b></p>" + note + "</div>" +
+      '<div class="status-hero"><h1>' + esc(head) + '</h1><p><span class="pill ' + esc(o.status) + '">' + esc(BE.statusLabel(o.status)) + "</span> Order <b>" + esc(o.id) + "</b></p>" + note + BE.timeline(o) + "</div>" +
       bank +
       '<div class="card" style="margin-top:24px"><ul class="order-items">' + items + "</ul>" +
       '<div class="sum-row"><span>Subtotal</span><span>' + inr(o.subtotal) + "</span></div>" +
@@ -42,9 +42,9 @@
       '<div class="sum-row"><span>Delivery</span><span>' + (o.shipping ? inr(o.shipping) : "Free") + "</span></div>" +
       '<div class="sum-total"><span>Total</span><span>' + inr(o.total) + "</span></div>" +
       '<p class="muted">Delivering to ' + esc(o.name) + ", " + esc(BE.addressText(o.address)) + ". Mobile " + esc(o.phone) + ".</p>" +
-      (o.tracking ? "<p><b>Tracking:</b> " + esc(o.tracking) + "</p>" : "") +
+      BE.trackBox(o) +
       (canPay ? '<p class="error" id="payErr" role="alert"></p><button type="button" class="btn cherry" id="retry">Pay ' + inr(o.total) + "</button>" : "") +
-      '<div><a class="btn outline-dark small" href="/">Back to the shop</a></div></div>';
+      '<div class="actions">' + (BE.hasInvoice(o) ? '<a class="btn forest-btn small" href="' + esc(BE.invoiceUrl(o, t)) + '">View invoice</a>' : "") + '<a class="btn outline-dark small" href="/">Back to the shop</a></div></div>';
     if (canPay) $("retry").addEventListener("click", retry);
   }
 

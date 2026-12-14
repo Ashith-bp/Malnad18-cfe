@@ -5,7 +5,7 @@
   var page = document.body.getAttribute("data-page");
   var MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
   /* Months you harvest: 0 = January ... 11 = December. Edit to match your estate. */
-  var HARVEST = [["Arabica", [10, 11, 0], "arabica"], ["Robusta", [0, 1, 2], "robusta"], ["Pepper", [11, 0, 1, 2], "pepper"]];
+  var HARVEST = [["Arabica", [10, 11, 0], "arabica"], ["Robusta", [0, 1, 2], "robusta"]];
 
   function catCard(c) {
     var n = BE.productsIn(c.slug).length;
@@ -27,13 +27,50 @@
     host.innerHTML = '<div class="empty-state"><h2>We could not find that ' + what + '</h2><p>It may have moved. Try the shop.</p><a class="btn forest-btn" href="/shop">Go to the shop</a></div>';
   }
 
+  function starsOnly(n) { return '<span class="stars" style="--pct:' + (n * 20) + '%" role="img" aria-label="' + n + ' out of 5 stars"></span>'; }
+  function reviews(p) {
+    var host = $("reviewsHost");
+    if (!host) return;
+    function draw() {
+      BE.api("/api/reviews/" + encodeURIComponent(p.id)).then(function (d) {
+        var list = d.reviews.map(function (r) {
+          return '<article class="review">' + starsOnly(r.rating) + (r.title ? "<h3>" + esc(r.title) + "</h3>" : "") + "<p>" + esc(r.body) + '</p><div class="meta"><span>' + esc(r.name) + "</span><span>" + esc(BE.date(r.createdAt)) + "</span>" + (r.verified ? '<span class="badge-ok">Verified buyer</span>' : "") + "</div></article>";
+        }).join("");
+        var form;
+        if (!d.loggedIn) form = '<p><a class="btn outline-dark small" href="/login.html?next=' + encodeURIComponent(location.pathname + "#reviews") + '">Log in to write a review</a></p>';
+        else if (!d.canReview) form = '<p class="notice good">' + (d.mine === "approved" ? "Thank you, your review is published." : "Thank you. Your review is being checked and will appear soon.") + "</p>";
+        else form = '<form class="review-form" id="rvForm" novalidate><h3 style="margin:0">Write a review</h3>' +
+          '<fieldset class="rate-pick" id="ratePick"><legend>Your rating</legend>' + [1, 2, 3, 4, 5].map(function (n) { return '<label><input type="radio" name="rate" value="' + n + '"><span aria-hidden="true">★</span><span class="sr-only">' + n + " star" + (n > 1 ? "s" : "") + "</span></label>"; }).join("") + "</fieldset>" +
+          '<label for="rvTitle">Headline (optional)<input id="rvTitle" type="text" maxlength="80"></label>' +
+          '<label for="rvBody">Your review<textarea id="rvBody" rows="4" maxlength="1000" placeholder="How was the taste, aroma and packing?"></textarea></label>' +
+          '<p class="error" id="rvErr" role="alert"></p><div><button type="submit" class="btn forest-btn" id="rvBtn">Submit review</button></div></form>';
+        host.innerHTML = '<section class="reviews" id="reviews"><div class="reviews-head"><h2>Customer reviews</h2>' + BE.stars(d.summary.avg, d.summary.count, true) + "</div>" +
+          (list || '<p class="muted">No reviews yet. Be the first to share what you think.</p>') + form + "</section>";
+        var rp = $("ratePick");
+        if (rp) rp.addEventListener("change", function () {
+          var v = Number((rp.querySelector("input:checked") || {}).value || 0);
+          Array.prototype.forEach.call(rp.querySelectorAll("label"), function (l, i) { l.classList.toggle("on", i < v); });
+        });
+        var f = $("rvForm");
+        if (f) f.addEventListener("submit", function (e) {
+          e.preventDefault(); $("rvErr").textContent = ""; $("rvBtn").disabled = true;
+          var pick = rp.querySelector("input:checked");
+          BE.api("/api/reviews", { method: "POST", body: { productId: p.id, rating: pick ? pick.value : 0, title: $("rvTitle").value, body: $("rvBody").value } })
+            .then(function (r) { BE.snack(r.status === "approved" ? "Thank you, your review is live." : "Thank you. We publish it after a quick check."); draw(); })
+            .catch(function (x) { $("rvErr").textContent = x.message; $("rvBtn").disabled = false; });
+        });
+      }).catch(function () { /* reviews are optional */ });
+    }
+    draw();
+  }
+
   var pages = {
     home: function (cat) {
       $("collGrid").innerHTML = cat.categories.map(function (c) {
         var n = cat.products.filter(function (p) { return p.category === c.slug; }).length;
         return '<a class="coll-tile" href="/collections/' + esc(c.slug) + '" data-reveal><img src="' + esc(c.image || "") + '" alt="" loading="lazy"><span class="coll-label"><b>' + esc(c.name) + '</b><i>' + n + (n === 1 ? " product" : " products") + '</i></span></a>';
       }).join("");
-      var pp = $("pepperPrice"), pep = cat.products.filter(function (p) { return p.category === "black-pepper" && p.mode === "buy"; })[0];
+      var pp = $("powderPrice"), pep = cat.products.filter(function (p) { return p.category === "coffee-powders" && p.mode === "buy"; })[0];
       if (pp && pep) pp.innerHTML = pep.variants.map(function (v) { return "<span><b>" + esc(v.label) + "</b> " + inr(v.price) + "</span>"; }).join("");
       BE.enquiryForm($("enqHost"), { full: true, pickProduct: true, product: "Several products", kg: 10 });
     },
@@ -41,7 +78,7 @@
     shop: function (cat) {
       crumbs([["Home", "/"], ["Shop"]]);
       var qs = new URLSearchParams(location.search);
-      var st = { category: qs.get("category") || "", type: qs.get("type") || "", q: qs.get("q") || "" };
+      var st = { category: qs.get("category") || "", type: qs.get("type") || "", q: qs.get("q") || "", sort: qs.get("sort") || "", stock: qs.get("stock") || "" };
       $("q").value = st.q;
       function pills(host, items, key) {
         host.innerHTML = items.map(function (i) { return '<button type="button" class="pill-btn" data-v="' + esc(i[0]) + '" aria-pressed="' + (st[key] === i[0]) + '">' + esc(i[1]) + "</button>"; }).join("");
@@ -56,16 +93,24 @@
         var q = st.q.trim().toLowerCase();
         var list = cat.products.filter(function (p) {
           return (!st.category || p.category === st.category) && (!st.type || p.mode === st.type) &&
+            (!st.stock || (p.mode === "buy" && p.variants.some(function (v) { return v.inStock; }))) &&
             (!q || (p.name + " " + p.tagline + " " + p.tag + " " + p.description).toLowerCase().indexOf(q) > -1);
         });
+        var price = function (p) { var f = BE.fromPrice(p); return f == null ? 1e12 : f; };
+        if (st.sort === "low") list.sort(function (a, b) { return price(a) - price(b); });
+        else if (st.sort === "high") list.sort(function (a, b) { return (price(b) === 1e12 ? -1 : price(b)) - (price(a) === 1e12 ? -1 : price(a)); });
+        else if (st.sort === "rating") list.sort(function (a, b) { return (b.rating.avg - a.rating.avg) || (b.rating.count - a.rating.count); });
+        $("sort").value = st.sort; $("inStock").checked = !!st.stock;
         $("count").textContent = list.length + (list.length === 1 ? " product" : " products");
         if (list.length) grid($("grid"), list);
         else $("grid").innerHTML = '<div class="empty-state"><b>No products match</b><p>Try a different search or clear the filters.</p><button type="button" class="btn forest-btn small" id="clr">Clear filters</button></div>';
-        var c = $("clr"); if (c) c.onclick = function () { st = { category: "", type: "", q: "" }; $("q").value = ""; paint(); };
+        var c = $("clr"); if (c) c.onclick = function () { st = { category: "", type: "", q: "", sort: "", stock: "" }; $("q").value = ""; paint(); };
         var u = new URLSearchParams(); Object.keys(st).forEach(function (k) { if (st[k]) u.set(k, st[k]); });
         try { history.replaceState(null, "", location.pathname + (u.toString() ? "?" + u : "")); } catch (e) { /* ignore */ }
       }
       $("q").addEventListener("input", function () { st.q = this.value; paint(); });
+      $("sort").addEventListener("change", function () { st.sort = this.value; paint(); });
+      $("inStock").addEventListener("change", function () { st.stock = this.checked ? "1" : ""; paint(); });
       paint();
     },
 
@@ -106,8 +151,8 @@
         var bulkLot = (p.moqKg || cat.bulkMinKg) >= cat.bulkMinKg;
         panel = '<div class="quote-box"><b>Price on request</b><p>' + (bulkLot ? "Bulk grade, supplied in lots of " + (p.moqKg || cat.bulkMinKg) + " kg and more to any city in India. Prices depend on quantity and season. Send us the quantity and we call you back with a price." : "This product is not listed for online sale yet. Send us the quantity you need and we will call you back with a price.") + '</p></div><div id="enqHost"></div>';
       }
-      host.innerHTML = '<div class="pd-media">' + BE.mediaHtml(p, false) + '<span class="chip">' + esc(p.tag) + "</span></div>" +
-        '<div class="pd-info"><h1>' + esc(p.name) + '</h1><p class="tagline" style="font-size:1.1rem">' + esc(p.tagline) + "</p>" +
+      host.innerHTML = '<div class="pd-media">' + BE.mediaHtml(p, false) + '<span class="chip">' + esc(p.tag) + "</span>" + BE.wish.button(p.id, p.name) + "</div>" +
+        '<div class="pd-info"><h1>' + esc(p.name) + '</h1><p class="pd-rating"><a href="#reviews">' + BE.stars(p.rating.avg, p.rating.count, true) + '</a></p><p class="tagline" style="font-size:1.1rem">' + esc(p.tagline) + "</p>" +
         (buy ? '<div class="pd-price" id="pdPrice"></div>' : "") + panel +
         '<ul class="assure"><li>Grown and packed on our estate in Chikkamagalur</li><li>Sun-dried, export quality</li>' + (buy ? "<li>Secure online payment with UPI, cards and netbanking</li>" : "<li>Delivered across India</li>") + "</ul></div>";
 
@@ -139,6 +184,8 @@
       } else {
         BE.enquiryForm($("enqHost"), { product: p.name, kg: p.moqKg || cat.bulkMinKg });
       }
+
+      reviews(p);
 
       var rel = cat.products.filter(function (x) { return x.id !== p.id && x.category === p.category; });
       if (rel.length < 3) rel = rel.concat(cat.products.filter(function (x) { return x.id !== p.id && x.category !== p.category && x.mode === p.mode; }));

@@ -1,15 +1,21 @@
 (function () {
   "use strict";
   var $ = BE.$, esc = BE.esc, inr = BE.inr;
-  var tabs = ["Orders", "Enq", "Msg", "Prices", "Coupons", "Bank"];
-  var ids = { Orders: "tOrders", Enq: "tEnq", Msg: "tMsg", Prices: "tPrices", Coupons: "tCoupons", Bank: "tBank" };
-  var panels = { Orders: "pOrders", Enq: "pEnq", Msg: "pMsg", Prices: "pPrices", Coupons: "pCoupons", Bank: "pBank" };
+  var tabs = ["Overview", "Orders", "Enq", "Msg", "Prices", "Coupons", "Bank", "Reviews", "Growth", "Reports"];
+  var ids = { Overview: "tOverview", Orders: "tOrders", Enq: "tEnq", Msg: "tMsg", Prices: "tPrices", Coupons: "tCoupons", Bank: "tBank", Reviews: "tReviews", Growth: "tGrowth", Reports: "tReports" };
+  var panels = { Overview: "pOverview", Orders: "pOrders", Enq: "pEnq", Msg: "pMsg", Prices: "pPrices", Coupons: "pCoupons", Bank: "pBank", Reviews: "pReviews", Growth: "pGrowth", Reports: "pReports" };
+  var couriers = [];
 
   function tab(name) {
     tabs.forEach(function (n) {
       $(panels[n]).hidden = n !== name;
       $(ids[n]).setAttribute("aria-selected", n === name);
     });
+    if (name === "Overview") loadOverview();
+    if (name === "Orders") loadOrders();
+    if (name === "Reviews") loadReviews();
+    if (name === "Growth") loadGrowth();
+    if (name === "Reports") loadReports();
     if (name === "Enq") loadEnq();
     if (name === "Msg") loadMsg();
     if (name === "Prices") loadPrices();
@@ -18,17 +24,7 @@
   }
   tabs.forEach(function (n) { $(ids[n]).addEventListener("click", function () { tab(n); }); });
 
-  function loadStats() {
-    BE.api("/api/admin/orders").then(function (d) {
-      var paid = d.orders.filter(function (o) { return ["paid", "packed", "shipped", "delivered"].indexOf(o.status) > -1; });
-      var toPack = d.orders.filter(function (o) { return o.status === "paid"; }).length;
-      var revenue = paid.reduce(function (n, o) { return n + o.total; }, 0);
-      $("stats").innerHTML =
-        '<div class="stat"><b>' + toPack + "</b>Paid, to pack</div>" +
-        '<div class="stat"><b>' + paid.length + "</b>Paid orders</div>" +
-        '<div class="stat"><b>' + inr(revenue) + "</b>Paid total</div>";
-    });
-  }
+  function loadStats() { /* the Overview tab shows the numbers now */ }
 
   function orderCard(o) {
     var items = o.items.map(function (i) { return "<li><span>" + esc(i.name) + ", " + esc(i.label) + " x " + i.qty + "</span><span>" + inr(i.price * i.qty) + "</span></li>"; }).join("");
@@ -45,13 +41,15 @@
       '<div class="sum-row"><span>Delivery</span><span>' + (o.shipping ? inr(o.shipping) : "Free") + '</span></div><div class="sum-row"><b>Total</b><b>' + inr(o.total) + "</b></div>" +
       (canUpdate || o.status === "pending_payment" || o.status === "payment_failed" || awaiting ? '<div class="admin-controls">' +
         '<label>Status<select data-f="status">' + opts + "</select></label>" +
-        '<label class="grow">Tracking number or courier note<input type="text" data-f="tracking" maxlength="120" value="' + esc(o.tracking) + '"></label>' +
+        '<label>Courier<select data-f="courier"><option value="">Choose courier</option>' + couriers.map(function (c) { return '<option value="' + esc(c.id) + '"' + (o.courier === c.name ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select></label>" +
+        '<label class="grow">Tracking number<input type="text" data-f="tracking" maxlength="120" value="' + esc(o.tracking) + '"></label>' +
         '<button type="button" class="btn forest-btn small" data-save>Save</button></div>' +
         '<p class="error" data-err role="alert"></p>' : "") + "</article>";
   }
   function loadOrders() {
     var st = $("fStatus").value;
     BE.api("/api/admin/orders" + (st ? "?status=" + encodeURIComponent(st) : "")).then(function (d) {
+      couriers = d.couriers || [];
       $("adminOrders").innerHTML = d.orders.length ? d.orders.map(orderCard).join("") : '<p class="muted">No orders here yet.</p>';
     });
   }
@@ -62,7 +60,7 @@
     var err = card.querySelector("[data-err]"); err.textContent = "";
     BE.api("/api/admin/orders/" + card.getAttribute("data-id"), {
       method: "PATCH",
-      body: { status: card.querySelector("[data-f=status]").value, tracking: card.querySelector("[data-f=tracking]").value }
+      body: { status: card.querySelector("[data-f=status]").value, tracking: card.querySelector("[data-f=tracking]").value, courier: card.querySelector("[data-f=courier]").value }
     }).then(function () { loadOrders(); loadStats(); }).catch(function (x) { err.textContent = x.message; });
   });
 
@@ -134,7 +132,7 @@
     if (!r.user) { location.replace("/login.html?next=" + encodeURIComponent(location.pathname)); return; }
     if (!r.user.isAdmin) { $("adminGate").innerHTML = '<div class="card"><h2>This page is for the store owner</h2><p>You are logged in as ' + esc(r.user.email) + ", which is not the owner account.</p></div>"; return; }
     $("adminGate").hidden = true; $("adminApp").hidden = false;
-    loadStats(); loadOrders();
+    loadOverview();
   });
 
   /* ---------- coupons and discount slabs ---------- */
@@ -207,4 +205,83 @@
   $("couponPanel").addEventListener("change", function (e) {
     if (e.target.hasAttribute("data-active")) BE.api("/api/admin/coupons/" + e.target.closest("tr").getAttribute("data-coupon"), { method: "PATCH", body: { active: e.target.checked } });
   });
+
+  /* ---------- overview ---------- */
+  function pl(n) { return n + (n === 1 ? " order" : " orders"); }
+  function loadOverview() {
+    BE.api("/api/admin/overview").then(function (d) {
+      var c = d.counts, max = Math.max.apply(null, d.daily.map(function (x) { return x.revenue; }).concat([1]));
+      function stat(label, val, sub) { return '<div class="stat"><b>' + val + "</b>" + label + (sub ? "<small>" + sub + "</small>" : "") + "</div>"; }
+      var todo = [];
+      if (c.toPack) todo.push(c.toPack + " paid order" + (c.toPack > 1 ? "s" : "") + " to pack");
+      if (c.awaitingTransfer) todo.push(c.awaitingTransfer + " bank transfer" + (c.awaitingTransfer > 1 ? "s" : "") + " to confirm");
+      if (c.pendingReviews) todo.push(c.pendingReviews + " review" + (c.pendingReviews > 1 ? "s" : "") + " to approve");
+      if (c.newEnquiries) todo.push(c.newEnquiries + " new bulk enquir" + (c.newEnquiries > 1 ? "ies" : "y"));
+      if (c.newMessages) todo.push(c.newMessages + " new message" + (c.newMessages > 1 ? "s" : ""));
+      $("overviewPanel").innerHTML =
+        '<div class="notice-box"><b>To do</b><br>' + (todo.length ? todo.map(esc).join(" · ") : "Nothing waiting. Well done.") + "</div>" +
+        '<div class="ov-grid">' + stat("Sales today", inr(d.today.revenue), pl(d.today.orders)) + stat("Last 7 days", inr(d.week.revenue), pl(d.week.orders)) + stat("Last 30 days", inr(d.month.revenue), pl(d.month.orders)) +
+        stat("Email list", c.subscribers, "welcome offer sign-ups") + stat("Carts left behind", c.carts, "saved for reminders") + "</div>" +
+        '<section class="card"><h3>Sales, last 14 days</h3><div class="bars-wrap"><div class="bars" role="img" aria-label="Daily sales for the last 14 days">' +
+        d.daily.map(function (x) { return '<div style="height:' + Math.max(2, Math.round(x.revenue / max * 100)) + '%" title="' + esc(x.date) + ": " + inr(x.revenue) + '"><span>' + esc(x.date.slice(8)) + "</span></div>"; }).join("") + "</div></div></section>" +
+        '<section class="card" style="margin-top:18px"><h3>Best sellers, last 30 days</h3>' + (d.top.length ? '<div class="table-scroll"><table><thead><tr><th>Product</th><th>Packs sold</th><th>Sales</th></tr></thead><tbody>' + d.top.map(function (t) { return "<tr><td>" + esc(t.name) + "</td><td>" + t.qty + "</td><td>" + inr(t.amount) + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<p class="muted">No paid orders in the last 30 days.</p>') + "</section>" +
+        '<section class="card" style="margin-top:18px"><h3>Order emails</h3><p>' + (d.mail.ready ? "Email is set up. Order emails go out automatically and a copy of each new order comes to <b>" + esc(d.mail.adminTo) + "</b>." : "Email is not set up yet, so customers get no emails. Add your email settings (see the setup notes), then send a test.") + '</p>' +
+        (d.mail.ready ? '<div><button type="button" class="btn forest-btn small" id="mailTest">Send me a test email</button> <span class="small" id="mailMsg" role="status"></span></div>' : "") + "</section>";
+      var mt = $("mailTest");
+      if (mt) mt.addEventListener("click", function () {
+        $("mailMsg").textContent = "Sending...";
+        BE.api("/api/admin/mail-test", { method: "POST" }).then(function (r) { $("mailMsg").textContent = "Sent to " + r.to + ". Check your inbox."; }).catch(function (e) { $("mailMsg").textContent = e.message; });
+      });
+    }).catch(function (e) { $("overviewPanel").innerHTML = '<p class="error">' + esc(e.message) + "</p>"; });
+  }
+
+  /* ---------- reviews ---------- */
+  function loadReviews() {
+    BE.api("/api/admin/reviews").then(function (d) {
+      if (!d.reviews.length) { $("reviewsPanel").innerHTML = '<p class="muted">No reviews yet. Customers can review a product from its page after logging in. Reviews from verified buyers go live at once, others wait here for your approval.</p>'; return; }
+      $("reviewsPanel").innerHTML = d.reviews.map(function (r) {
+        return '<article class="review" data-rv="' + r.id + '" style="margin-bottom:12px"><div class="meta"><b>' + esc(r.product) + '</b><span class="stars" style="--pct:' + r.rating * 20 + '%" role="img" aria-label="' + r.rating + ' stars"></span><span class="pill ' + (r.status === "approved" ? "paid" : r.status === "pending" ? "pending_payment" : "cancelled") + '">' + esc(r.status) + "</span>" + (r.verified ? '<span class="badge-ok">Verified buyer</span>' : "") + "</div>" +
+          (r.title ? "<h3>" + esc(r.title) + "</h3>" : "") + "<p>" + esc(r.body) + '</p><div class="meta"><span>' + esc(r.name) + "</span><span>" + esc(BE.date(r.createdAt)) + '</span></div><div class="rv-actions">' +
+          (r.status !== "approved" ? '<button type="button" class="btn forest-btn small" data-st="approved">Approve</button>' : '<button type="button" class="btn outline-dark small" data-st="pending">Hide</button>') +
+          (r.status !== "rejected" ? '<button type="button" class="btn outline-dark small" data-st="rejected">Reject</button>' : "") + '<button type="button" class="btn light small" data-delrv>Delete</button></div></article>';
+      }).join("");
+    }).catch(function (e) { $("reviewsPanel").innerHTML = '<p class="error">' + esc(e.message) + "</p>"; });
+  }
+  $("reviewsPanel").addEventListener("click", function (e) {
+    var t = e.target, card = t.closest("[data-rv]"); if (!card) return;
+    var id = card.getAttribute("data-rv");
+    if (t.getAttribute("data-st")) BE.api("/api/admin/reviews/" + id, { method: "PATCH", body: { status: t.getAttribute("data-st") } }).then(loadReviews);
+    else if (t.hasAttribute("data-delrv")) {
+      if (t.getAttribute("data-sure") !== "1") { t.setAttribute("data-sure", "1"); t.textContent = "Click again to delete"; return; }
+      BE.api("/api/admin/reviews/" + id, { method: "DELETE" }).then(loadReviews);
+    }
+  });
+
+  /* ---------- customers, subscribers and carts ---------- */
+  function loadGrowth() {
+    BE.api("/api/admin/growth").then(function (d) {
+      var carts = d.carts.length ? '<div class="table-scroll"><table><thead><tr><th>Email</th><th>In the cart</th><th>Value</th><th>Last change</th><th>Reminder</th></tr></thead><tbody>' + d.carts.map(function (c) {
+        return "<tr><td>" + esc(c.email) + "</td><td>" + c.items.map(function (i) { return esc(i.name) + ", " + esc(i.label) + " x " + i.qty; }).join("<br>") + "</td><td>" + inr(c.value) + "</td><td>" + esc(BE.date(c.updatedAt)) + "</td><td>" + (c.reminded ? "Sent" : "Not yet") + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : '<p class="muted">No saved carts. A cart is saved when a customer gives an email at checkout or is logged in. One reminder goes out after 3 hours if they do not order.</p>';
+      var subs = d.subscribers.length ? '<div class="table-scroll"><table><thead><tr><th>Email</th><th>From</th><th>Date</th></tr></thead><tbody>' + d.subscribers.map(function (s) { return "<tr><td>" + esc(s.email) + "</td><td>" + esc(s.source) + "</td><td>" + esc(BE.date(s.createdAt)) + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<p class="muted">No sign-ups from the welcome offer yet.</p>';
+      $("growthPanel").innerHTML = '<section class="card" style="margin-bottom:18px"><h3>Carts left behind</h3>' + carts + '</section><section class="card"><h3>Welcome offer sign-ups</h3>' + subs + "</section>";
+    }).catch(function (e) { $("growthPanel").innerHTML = '<p class="error">' + esc(e.message) + "</p>"; });
+  }
+
+  /* ---------- reports (CSV files for your accountant) ---------- */
+  function loadReports() {
+    if ($("reportsPanel").getAttribute("data-ready")) return;
+    $("reportsPanel").setAttribute("data-ready", "1");
+    var now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1);
+    function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    $("reportsPanel").innerHTML =
+      '<section class="card" style="margin-bottom:18px"><h3>Sales and GST report</h3><p class="small">One row for every order paid in the dates you choose, with the taxable value and GST split (CGST and SGST inside Karnataka, IGST elsewhere). The GST is worked out from the rate set in your shop settings, so confirm it with your accountant. Opens in Excel.</p>' +
+      '<div class="admin-controls"><label>From<input type="date" id="rFrom" value="' + iso(first) + '"></label><label>To<input type="date" id="rTo" value="' + iso(now) + '"></label><a class="btn forest-btn small" id="rDl" href="#">Download sales CSV</a></div><p class="error" id="rErr" role="alert"></p></section>' +
+      '<section class="card"><h3>Customer and email list</h3><p class="small">Everyone who paid for an order and everyone who signed up for the welcome offer, with how much each customer has spent.</p><div><a class="btn forest-btn small" href="/api/admin/reports/customers.csv">Download customers CSV</a></div></section>';
+    $("rDl").addEventListener("click", function (e) {
+      var a = $("rFrom").value, b = $("rTo").value;
+      if (!a || !b) { e.preventDefault(); $("rErr").textContent = "Choose both dates."; return; }
+      $("rErr").textContent = ""; $("rDl").setAttribute("href", "/api/admin/reports/orders.csv?from=" + a + "&to=" + b);
+    });
+  }
 })();

@@ -3,13 +3,13 @@
   var $ = BE.$, esc = BE.esc, inr = BE.inr;
 
   function tab(name) {
-    ["Orders", "Addr", "Profile"].forEach(function (n) {
+    ["Orders", "Wish", "Addr", "Profile"].forEach(function (n) {
       var on = n === name;
       $("panel" + n).hidden = !on;
       $("tab" + n).setAttribute("aria-selected", on);
     });
   }
-  ["Orders", "Addr", "Profile"].forEach(function (n) { $("tab" + n).addEventListener("click", function () { tab(n); }); });
+  ["Orders", "Wish", "Addr", "Profile"].forEach(function (n) { $("tab" + n).addEventListener("click", function () { tab(n); }); });
 
   function orderCard(o) {
     var items = o.items.map(function (i) { return "<li><span>" + esc(i.name) + ", " + esc(i.label) + " x " + i.qty + "</span><span>" + inr(i.price * i.qty) + "</span></li>"; }).join("");
@@ -19,16 +19,24 @@
       (o.discount ? '<div class="sum-row"><span>Discount' + (o.coupon ? " (" + esc(o.coupon) + ")" : "") + '</span><span>-' + inr(o.discount) + "</span></div>" : "") + 
       '<div class="sum-row"><span>Delivery</span><span>' + (o.shipping ? inr(o.shipping) : "Free") + "</span></div>" +
       '<div class="sum-row"><b>Total</b><b>' + inr(o.total) + "</b></div>" +
-      (o.tracking ? '<p><b>Tracking:</b> ' + esc(o.tracking) + "</p>" : "") +
+      BE.timeline(o) + BE.trackBox(o) +
       '<p class="muted">Delivering to ' + esc(BE.addressText(o.address)) + "</p>" +
-      '<div><a class="btn outline-dark small" href="/order.html?id=' + esc(o.id) + '">' + (o.status === "pending_payment" || o.status === "payment_failed" ? "Complete payment" : "View order") + "</a></div></article>";
+      '<div class="actions"><a class="btn outline-dark small" href="/order.html?id=' + esc(o.id) + '">' + (o.status === "pending_payment" || o.status === "payment_failed" ? "Complete payment" : "View order") + "</a>" +
+      (BE.hasInvoice(o) ? '<a class="btn forest-btn small" href="' + esc(BE.invoiceUrl(o)) + '">Invoice</a>' : "") + "</div></article>";
   }
   function loadOrders() {
     BE.api("/api/me/orders").then(function (d) {
       $("ordersList").innerHTML = d.orders.length ? d.orders.map(orderCard).join("") :
-        '<div class="card"><h2>No orders yet</h2><p>Your orders will show here once you place one.</p><a class="btn cherry" href="/shop">Shop coffee and pepper</a></div>';
+        '<div class="card"><h2>No orders yet</h2><p>Your orders will show here once you place one.</p><a class="btn cherry" href="/shop">Shop coffee</a></div>';
     }).catch(function (e) { $("ordersList").innerHTML = '<p class="error">' + esc(e.message) + "</p>"; });
   }
+
+  function loadWish() {
+    var ids = BE.wish.ids(), list = BE.cat.products.filter(function (p) { return ids.indexOf(p.id) > -1; });
+    $("wishList").innerHTML = list.length ? list.map(BE.productCard).join("") :
+      '<div class="card" style="grid-column:1/-1"><h2>Your wishlist is empty</h2><p>Tap the heart on any product to save it here.</p><a class="btn cherry" href="/shop">Browse the shop</a></div>';
+  }
+  document.addEventListener("wish-change", function () { if (!$("panelWish").hidden) loadWish(); });
 
   function loadAddrs() {
     BE.api("/api/me/addresses").then(function (d) {
@@ -51,7 +59,7 @@
     $("addrFields").innerHTML = BE.addressFields("a");
     $("aName").value = r.user.name; $("aPhone").value = r.user.phone;
     $("pName").value = r.user.name; $("pEmail").value = r.user.email; $("pPhone").value = r.user.phone;
-    loadOrders(); loadAddrs();
+    loadOrders(); loadAddrs(); loadWish();
     if (location.hash === "#addresses") tab("Addr");
   });
 

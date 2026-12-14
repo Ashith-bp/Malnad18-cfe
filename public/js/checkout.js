@@ -75,6 +75,9 @@
     });
     $("savedAddrs").addEventListener("change", function (e) { pickedId = e.target.value; renderSaved(); refreshQuote(); });
     $("cState").addEventListener("change", refreshQuote);
+    /* remember the cart for guests once they give an email, so we can send one reminder if they leave */
+    if (r.user) { if (!r.user.isAdmin) BE.saveCartForEmail(); }
+    else if ($("coEmail")) $("coEmail").addEventListener("change", function () { if (this.checkValidity() && this.value) BE.saveCartForEmail(this.value); });
     document.addEventListener("cart-change", refreshQuote);
     $("applyCoupon").addEventListener("click", function () { couponCode = $("couponCode").value.trim(); refreshQuote(); });
     $("couponCode").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("applyCoupon").click(); } });
