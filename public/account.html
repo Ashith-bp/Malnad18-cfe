@@ -20,6 +20,7 @@
     <h1>Your account</h1>
     <div class="tabs" role="tablist" aria-label="Account sections">
       <button type="button" role="tab" id="tabOrders" aria-selected="true">Orders</button>
+      <button type="button" role="tab" id="tabWish" aria-selected="false">Wishlist</button>
       <button type="button" role="tab" id="tabAddr" aria-selected="false">Addresses</button>
       <button type="button" role="tab" id="tabProfile" aria-selected="false">Profile</button>
     </div>
@@ -28,6 +29,7 @@
       <div class="orders" id="ordersList"><p class="muted">Loading your orders...</p></div>
     </section>
 
+    <section class="tabpanel" id="panelWish" aria-labelledby="tabWish" hidden><div class="pgrid" id="wishList"></div></section>
     <section class="tabpanel" id="panelAddr" aria-labelledby="tabAddr" hidden>
       <div class="addr-list" id="addrList"></div>
       <form class="card" id="addrForm" novalidate>

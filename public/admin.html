@@ -22,14 +22,19 @@
     <div id="adminApp" hidden>
       <div class="stat-row" id="stats"></div>
       <div class="tabs" role="tablist" aria-label="Admin sections" style="margin-top:28px">
-        <button type="button" role="tab" id="tOrders" aria-selected="true">Orders</button>
+        <button type="button" role="tab" id="tOverview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" id="tOrders" aria-selected="false">Orders</button>
         <button type="button" role="tab" id="tEnq" aria-selected="false">Bulk enquiries</button>
         <button type="button" role="tab" id="tMsg" aria-selected="false">Messages</button>
         <button type="button" role="tab" id="tPrices" aria-selected="false">Prices and stock</button>
         <button type="button" role="tab" id="tCoupons" aria-selected="false">Coupons</button>
         <button type="button" role="tab" id="tBank" aria-selected="false">Bank details</button>
+        <button type="button" role="tab" id="tReviews" aria-selected="false">Reviews</button>
+        <button type="button" role="tab" id="tGrowth" aria-selected="false">Customers and carts</button>
+        <button type="button" role="tab" id="tReports" aria-selected="false">Reports</button>
       </div>
-      <section class="tabpanel" id="pOrders">
+      <section class="tabpanel" id="pOverview"><div id="overviewPanel"><p class="muted">Loading...</p></div></section>
+      <section class="tabpanel" id="pOrders" hidden>
         <div class="admin-controls">
           <label for="fStatus">Show
             <select id="fStatus">
@@ -52,6 +57,9 @@
       <section class="tabpanel" id="pPrices" hidden><div class="table-scroll" id="priceTable"></div></section>
       <section class="tabpanel" id="pCoupons" hidden><div id="couponPanel"></div></section>
       <section class="tabpanel" id="pBank" hidden><div id="bankPanel"></div></section>
+      <section class="tabpanel" id="pReviews" hidden><div id="reviewsPanel"></div></section>
+      <section class="tabpanel" id="pGrowth" hidden><div id="growthPanel"></div></section>
+      <section class="tabpanel" id="pReports" hidden><div id="reportsPanel"></div></section>
     </div>
   </div>
 </main>

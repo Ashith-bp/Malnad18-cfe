@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop | Malnad18 Global Trade</title>
-<meta name="description" content="Browse coffee and black pepper from our Chikmagalur estate.">
+<meta name="description" content="Browse coffee powder and green coffee beans from our Chikmagalur estate.">
 <meta name="theme-color" content="#12301F">
 <link rel="icon" href="/assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
@@ -21,15 +21,17 @@
   <section class="band forest page-hero"><div class="wrap">
     <div id="crumbs"></div>
     <h1>Shop</h1>
-    <p class="lede">Packs you can buy and pay for online, and coffee and pepper in any quantity that you can ask us to price.</p>
+    <p class="lede">Packs you can buy and pay for online, and green coffee beans in any quantity that you can ask us to price.</p>
   </div></section>
   <section class="band bone tight"><div class="wrap">
     <div class="filters" role="search">
-      <div class="row"><label class="sr" for="q" style="position:absolute;left:-999px">Search products</label><input id="q" type="search" placeholder="Search by name, such as Arabica or pepper" autocomplete="off"></div>
+      <div class="row"><label class="sr" for="q" style="position:absolute;left:-999px">Search products</label><input id="q" type="search" placeholder="Search by name, such as Arabica or green beans" autocomplete="off"></div>
       <div class="row"><b>Collection</b><div class="pills" id="fCat"></div></div>
       <div class="row"><b>Show</b><div class="pills" id="fType"></div></div>
     </div>
-    <p class="result-count" id="count" role="status"></p>
+    <div class="sortbar"><p class="result-count" id="count" role="status" style="margin:0"></p>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center"><label class="check"><input type="checkbox" id="inStock"> In stock only</label>
+      <label for="sort">Sort by <select id="sort"><option value="">Featured</option><option value="low">Price, low to high</option><option value="high">Price, high to low</option><option value="rating">Top rated</option></select></label></div></div>
     <div class="pgrid" id="grid"></div>
   </div></section>
 </main>
