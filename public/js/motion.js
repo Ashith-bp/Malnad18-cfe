@@ -110,3 +110,18 @@
     });
   }
 })();
+
+/* ---- hero video: plays only when allowed, fades in over the poster ---- */
+(function () {
+  "use strict";
+  var v = document.getElementById("heroVid");
+  if (!v) return;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var conn = navigator.connection || {};
+  if (reduce || conn.saveData || /(^|-)2g$/.test(conn.effectiveType || "")) return;   // stay on the still photo
+  v.addEventListener("playing", function () { v.classList.add("on"); });
+  var p = v.play(); if (p && p.catch) p.catch(function () { /* autoplay refused: the photo stays */ });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } else v.pause(); }); }, { threshold: 0.05 }).observe(v);
+  }
+})();

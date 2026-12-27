@@ -174,7 +174,10 @@
   BE.enquiryForm = function (host, opts) {
     opts = opts || {};
     var n = "q" + (++enqCount), full = !!opts.full, cat = BE.cat;
-    var products = cat.products.map(function (p) { return p.name; });
+    var products = cat.products.map(function (p) { return p.name; }).concat((cat.exportProducts || []).map(function (e) { return e.name; }));
+    var kgLabel = '<label for="' + n + 'Kg">Quantity in kg<input id="' + n + 'Kg" type="number" min="1" step="1" value="' + (opts.kg || cat.bulkMinKg) + '"></label>';
+    var gradeRow = opts.grades ? '<div class="two"><label for="' + n + 'Grade">Grade<select id="' + n + 'Grade">' + opts.grades.concat(["Not sure yet"]).map(function (g) { return "<option>" + BE.esc(g) + "</option>"; }).join("") + "</select></label>" +
+      (opts.forms && opts.forms.length ? '<label for="' + n + 'Fm">Form<select id="' + n + 'Fm">' + opts.forms.map(function (g) { return "<option>" + BE.esc(g) + "</option>"; }).join("") + "</select></label>" : "<span></span>") + "</div>" : "";
     var prodSel = opts.product && !opts.pickProduct ? '<input type="hidden" id="' + n + 'Prod" value="' + BE.esc(opts.product) + '">' :
       '<label for="' + n + 'Prod">What do you need<select id="' + n + 'Prod">' + products.concat(["Several products"]).map(function (x) { return "<option" + (x === opts.product ? " selected" : "") + ">" + BE.esc(x) + "</option>"; }).join("") + "</select></label>";
     var states = '<option value="">Choose a state</option>' + cat.states.map(function (x) { return "<option>" + BE.esc(x) + "</option>"; }).join("");
@@ -185,18 +188,21 @@
       '<label for="' + n + 'Phone">Mobile number<input id="' + n + 'Phone" type="tel" autocomplete="tel" inputmode="tel"></label></div>' +
       (full ? '<div class="two"><label for="' + n + 'Email">Email (optional)<input id="' + n + 'Email" type="email" autocomplete="email"></label>' +
         '<label for="' + n + 'Type">Your business<select id="' + n + 'Type">' + types + "</select></label></div>" : "") +
-      '<div class="two">' + prodSel + '<label for="' + n + 'Kg">Quantity in kg<input id="' + n + 'Kg" type="number" min="1" step="1" value="' + (opts.kg || cat.bulkMinKg) + '"></label></div>' +
+      gradeRow + '<div class="two">' + (opts.grades ? "" : prodSel) + kgLabel + (opts.grades ? "<span></span>" : "") + "</div>" +
       '<div class="two"><label for="' + n + 'City">City to deliver to<input id="' + n + 'City" type="text" autocomplete="address-level2"></label>' +
-      '<label for="' + n + 'Country">Country<input id="' + n + 'Country" type="text" value="India" autocomplete="country-name"></label></div>' +
-      '<div class="two"><label for="' + n + 'State">State (India only)<select id="' + n + 'State">' + states + "</select></label><span></span></div>" +
-      (full ? '<label for="' + n + 'Gst">GST number (optional)<input id="' + n + 'Gst" type="text" maxlength="15" autocomplete="off"></label>' : "") +
+      '<label for="' + n + 'Country">Country<input id="' + n + 'Country" type="text" value="' + (opts.exportMode ? "" : "India") + '"' + (opts.exportMode ? ' placeholder="For example Germany"' : "") + ' autocomplete="country-name"></label></div>' +
+      (opts.exportMode ? "" : '<div class="two"><label for="' + n + 'State">State (India only)<select id="' + n + 'State">' + states + "</select></label><span></span></div>") +
+      (full && !opts.exportMode ? '<label for="' + n + 'Gst">GST number (optional)<input id="' + n + 'Gst" type="text" maxlength="15" autocomplete="off"></label>' : "") +
       '<label for="' + n + 'Notes">Anything else<textarea id="' + n + 'Notes" rows="3" placeholder="How often, how it should be packed, when you need it"></textarea></label>' +
       '<p class="error" id="' + n + 'Err" role="alert"></p>' +
       '<p class="notice good" id="' + n + 'Done" hidden>Thank you. We have your enquiry and will call you soon with a price.</p>' +
       '<div class="actions"><button type="submit" class="btn forest-btn" id="' + n + 'Btn">Send enquiry</button>' +
       '<a class="btn wa" id="' + n + 'Wa" href="#" target="_blank" rel="noopener">Ask on WhatsApp</a></div>' +
       '<p class="small">We use your details only to reply to this enquiry.</p></form>';
-    function v(id) { var el = BE.$(n + id); return el ? el.value : ""; }
+    function v(id) {
+      if (id === "Prod" && opts.grades) { var g = v("Grade"); return (opts.crop || "") + " " + (g === "Not sure yet" ? "(grade to be advised)" : g) + (opts.forms && opts.forms.length ? ", " + v("Fm") : ""); }
+      var el = BE.$(n + id); return el ? el.value : "";
+    }
     function waText() {
       var t = "Hello " + cat.brand + ", I would like a price for " + v("Prod") + ", " + (v("Kg") || "?") + " kg.";
       if (v("Name").trim()) t += "\nName: " + v("Name").trim();
@@ -208,6 +214,7 @@
     host.querySelector("form").addEventListener("input", refresh);
     host.querySelector("form").addEventListener("submit", function (e) {
       e.preventDefault();
+      if (opts.exportMode && !v("Country").trim()) { BE.$(n + "Err").textContent = "Enter your country."; return; }
       BE.$(n + "Err").textContent = ""; BE.$(n + "Done").hidden = true; BE.$(n + "Btn").disabled = true;
       BE.api("/api/enquiries", { method: "POST", body: { name: v("Name"), phone: v("Phone"), email: v("Email"), businessType: v("Type"), product: v("Prod"), kg: v("Kg"), city: v("City"), state: v("State"), country: v("Country"), gstin: v("Gst"), notes: v("Notes") } })
         .then(function () { BE.$(n + "Done").hidden = false; ["Name", "Phone", "Email", "City", "Gst", "Notes"].forEach(function (k) { var el = BE.$(n + k); if (el) el.value = ""; }); })
@@ -229,17 +236,16 @@
       ? '<a href="/account.html" class="acct">' + BE.esc((user.name || "Account").split(" ")[0]) + "</a>"
       : '<a href="/login.html" class="acct">Log in</a>';
     var acctMobile = user ? '<a href="/account.html" class="only-mobile">Your account</a>' : '<a href="/login.html" class="only-mobile">Log in or sign up</a>';
-    var subs = cat.categories.map(function (c) { return '<a href="/collections/' + BE.esc(c.slug) + '">' + BE.esc(c.name) + "</a>"; }).join("");
+    var subs = (cat.exportProducts || []).map(function (e) { return '<a href="/export/' + BE.esc(e.address) + '">' + BE.esc(e.name) + "</a>"; }).join("");
     return (
       (cat.testMode ? '<div class="testbar">Test mode. Payments on this site are simulated and no money is taken.</div>' : "") +
-      '<div class="announce"><div class="wrap"><span>Free delivery across India above ' + BE.inr(cat.freeAbove) + '</span><a href="tel:' + BE.esc(s.phoneTel) + '">Call ' + BE.esc(s.phone) + "</a></div></div>" +
+      '<div class="announce"><div class="wrap"><span>Exporting worldwide</span><span>Free delivery in India above ' + BE.inr(cat.freeAbove) + '</span><a href="tel:' + BE.esc(s.phoneTel) + '">Call ' + BE.esc(s.phone) + "</a></div></div>" +
       '<header class="top"><div class="wrap top-row">' +
       '<a class="brand" href="/" aria-label="' + BE.esc(cat.brand) + ' home">' +
       '<img src="/assets/logo.png" alt="" width="46" height="46"><span>' + BE.esc(cat.brand) + "</span></a>" +
       '<nav class="menu" id="mainMenu" aria-label="Main">' +
-      navLink("/shop", "Shop", /^\/(shop|products)/) +
-      '<div class="has-sub">' + navLink("/collections", "Collections", /^\/collections/) + '<div class="sub">' + subs + '<a href="/collections">All collections</a></div></div>' +
-      navLink("/bulk", "Bulk and export") + navLink("/about", "About") + navLink("/contact", "Contact", /^\/contact/) + acctMobile + "</nav>" +
+      '<div class="has-sub">' + navLink("/export", "International", /^\/(export|grades|bulk)/) + '<div class="sub">' + subs + '<a href="/grades">Grade guide</a><a href="/bulk#enquire">Request a quote</a></div></div>' +
+      navLink("/shop", "Coffee powder, India", /^\/(shop|products|collections)/) + navLink("/about", "About") + navLink("/contact", "Contact", /^\/contact/) + acctMobile + "</nav>" +
       '<div class="top-actions">' + acct + (user && user.isAdmin ? '<a href="/' + (user.adminPath || "admin.html") + '" class="acct">Admin</a>' : "") +
       '<button type="button" class="cart-btn" id="openCart" aria-haspopup="dialog">Cart <span class="count" id="cartCount">0</span></button>' +
       '<button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mainMenu">Menu</button></div>' +
@@ -251,14 +257,14 @@
     var legal = [];
     if (s.fssai) legal.push("FSSAI Lic. No. " + BE.esc(s.fssai));
     if (s.gstin) legal.push("GSTIN " + BE.esc(s.gstin));
-    var shop = cat.categories.map(function (c) { return '<li><a href="/collections/' + BE.esc(c.slug) + '">' + BE.esc(c.name) + "</a></li>"; }).join("");
+    var shop = (cat.exportProducts || []).map(function (e) { return '<li><a href="/export/' + BE.esc(e.address) + '">' + BE.esc(e.name) + "</a></li>"; }).join("");
     return (
       '<footer class="band roast site-foot"><div class="wrap">' +
       '<div class="foot-grid">' +
       '<div class="foot-brand"><div class="foot-logo"><img src="/assets/logo.png" alt="" width="64" height="64"><b>' + BE.esc(cat.brand) + "</b></div>" +
-      "<p>Arabica and Robusta coffee powder and green coffee beans from the Western Ghats of India. Sold by the pack across India, and in bulk and for export worldwide.</p></div>" +
-      '<div><h3>Shop</h3><ul>' + shop + '<li><a href="/shop">All products</a></li></ul></div>' +
-      '<div><h3>Company</h3><ul><li><a href="/about">About our estate</a></li><li><a href="/bulk">Bulk and export</a></li><li><a href="/faq">Questions and answers</a></li><li><a href="/contact">Contact us</a></li><li><a href="/account.html">Track your order</a></li></ul></div>' +
+      "<p>Arabica coffee, Robusta coffee and black pepper from the Western Ghats of India, supplied worldwide. Coffee powder delivered across India.</p></div>" +
+      '<div><h3>International</h3><ul>' + shop + '<li><a href="/grades">Grade guide</a></li><li><a href="/bulk#enquire">Request a quote</a></li></ul><h3 style="margin-top:18px">In India</h3><ul><li><a href="/shop">Coffee powder</a></li></ul></div>' +
+      '<div><h3>Company</h3><ul><li><a href="/about">About our estate</a></li><li><a href="/export">International supply</a></li><li><a href="/faq">Questions and answers</a></li><li><a href="/contact">Contact us</a></li><li><a href="/account.html">Track your order</a></li></ul></div>' +
       '<div><h3>Policies</h3><ul><li><a href="/shipping-policy">Shipping and delivery</a></li><li><a href="/refund-policy">Refunds and cancellations</a></li><li><a href="/privacy">Privacy policy</a></li><li><a href="/terms">Terms and conditions</a></li></ul></div>' +
       '<div><h3>Contact</h3><address><p>' + addressHtml(s) + '</p>' +
       '<p><a href="tel:' + BE.esc(s.phoneTel) + '">' + BE.esc(s.phone) + '</a></p>' +
@@ -269,7 +275,7 @@
       '<div class="foot-bottom"><p>&copy; ' + y + " " + BE.esc(cat.legalName || cat.brand) + ". All rights reserved.</p>" +
       "<p>" + (legal.length ? legal.join(" · ") + " · " : "") + "Secure payments by Cashfree. Prices are in Indian rupees.</p></div>" +
       "</div></footer>" +
-      '<a class="wa-float" href="' + BE.esc(BE.wa("Hello " + cat.brand + ", I have a question about your coffee powder and green coffee beans.")) + '" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">' + WA_ICON + "<span>Chat on WhatsApp</span></a>"
+      '<a class="wa-float" href="' + BE.esc(BE.wa("Hello " + cat.brand + ", I have a question about your coffee.")) + '" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">' + WA_ICON + "<span>Chat on WhatsApp</span></a>"
     );
   }
   var drawerHtml =
@@ -293,6 +299,7 @@
     });
   }
 
+  BE.bindContacts = function () { if (CAT) bindDetails(CAT); };
   var CAT = null, lastFocus = null;
 
   function renderCart() {

@@ -4,7 +4,7 @@
   updated, and ones you removed from the file are removed from the shop. Prices and stock you change in the
   admin page are kept (a catalogue price only sets the starting price of a new pack).
 */
-const ART = ["powder", "cherry", "bean", "pepper"];
+const ART = ["powder", "cherry", "bean"];
 
 function slugOk(s) { return typeof s === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s); }
 function need(cond, msg) { if (!cond) throw new Error("Catalogue problem in server/catalogue.js: " + msg); }
@@ -45,7 +45,7 @@ module.exports = function seed(db) {
     const addV = db.prepare("INSERT OR IGNORE INTO variants (id,product_id,label,grams,price) VALUES (?,?,?,?,?)");
     products.forEach((p, i) => {
       const art = (collections.filter((c) => c.address === p.collection)[0] || {}).picture || "cherry";
-      const desc = [p.about || ""].concat((p.points || []).map((x) => "• " + x), (p.specs || []).map((x) => "@ " + x.join(" | ")), (p.grades || []).map((x) => "# " + x.join(" | "))).join("\n").trim();
+      const desc = [p.about || ""].concat((p.points || []).map((x) => "• " + x), (p.specs || []).map((r) => "§ " + r[0] + ": " + r[1])).join("\n").trim();
       upP.run(p.id, p.name, p.label || "", p.picture || art, desc, i + 1, p.address, p.collection, "quote", p.tagline || "", p.minKg || 100);
       (p.packs || []).forEach((k) => addV.run(p.id + "-" + String(k[0]).toLowerCase().replace(/[^a-z0-9]+/g, ""), p.id, k[0], k[1], k[2]));
     });

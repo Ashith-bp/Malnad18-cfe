@@ -12,28 +12,21 @@
     return '<a class="cat-card" href="/collections/' + esc(c.slug) + '">' + BE.categoryMedia(c) +
       '<div class="cat-body"><h3>' + esc(c.name) + "</h3><p>" + esc(c.blurb) + '</p><span class="go">' + n + (n === 1 ? " product" : " products") + "</span></div></a>";
   }
+  function cropCards(cat, skip) {
+    return (cat.exportProducts || []).filter(function (e) { return e.address !== skip; }).map(function (e) {
+      return '<a class="crop" href="/export/' + esc(e.address) + '" data-reveal><img src="' + esc(e.picture) + '" alt="" loading="lazy" width="900" height="1125">' +
+        '<span class="crop-body"><b>' + esc(e.name) + "</b><i>" + esc(e.latin) + "</i><span>" + esc(e.summary) + '</span><u>See grades and packing</u></span></a>';
+    }).join("");
+  }
   function crumbs(list) { var h = $("crumbs"); if (h) h.innerHTML = BE.crumbs(list); }
   function grid(el, list) {
     el.innerHTML = list.length ? list.map(BE.productCard).join("") : '<div class="empty-state"><b>Nothing here yet</b><a class="btn forest-btn small" href="/shop">Browse the shop</a></div>';
   }
   function descHtml(text) {
     var lines = String(text || "").split("\n"), intro = [], pts = [];
-    lines.forEach(function (l) { if (l.indexOf("• ") === 0) pts.push(l.slice(2)); else if (l.indexOf("@ ") === 0 || l.indexOf("# ") === 0) return; else if (l.trim()) intro.push(l); });
+    lines.forEach(function (l) { if (l.indexOf("• ") === 0) pts.push(l.slice(2)); else if (l.trim()) intro.push(l); });
     return intro.map(function (l) { return "<p>" + esc(l) + "</p>"; }).join("") +
       (pts.length ? '<ul class="desc-points">' + pts.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" : "");
-  }
-  function descParts(text) {
-    var spec = [], rows = [];
-    String(text || "").split("\n").forEach(function (l) {
-      if (l.indexOf("@ ") === 0) spec.push(l.slice(2).split(" | "));
-      else if (l.indexOf("# ") === 0) rows.push(l.slice(2).split(" | "));
-    });
-    return { spec: spec, rows: rows };
-  }
-  function gradeTable(rows) {
-    if (!rows.length) return "";
-    return '<div class="table-scroll"><table class="grade-table"><thead><tr>' + rows[0].map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      rows.slice(1).map(function (r) { return "<tr>" + r.map(function (c, i) { return (i === 0 ? "<th scope=\"row\">" : "<td>") + esc(c) + (i === 0 ? "</th>" : "</td>"); }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
   }
   function setMeta(title) { document.title = title + " | " + BE.cat.brand; }
   function notFound(host, what) {
@@ -79,20 +72,48 @@
 
   var pages = {
     home: function (cat) {
-      $("collGrid").innerHTML = cat.categories.map(function (c) {
-        var n = cat.products.filter(function (p) { return p.category === c.slug; }).length;
-        return '<a class="coll-tile" href="/collections/' + esc(c.slug) + '" data-reveal><img src="' + esc(c.image || "") + '" alt="" loading="lazy"><span class="coll-label"><b>' + esc(c.name) + '</b><i>' + n + (n === 1 ? " product" : " products") + '</i></span></a>';
+      var cg = $("cropGrid"); if (cg) cg.innerHTML = cropCards(cat);
+      var pg = $("powderGrid"); if (pg) pg.innerHTML = cat.products.filter(function (p) { return p.mode === "buy"; }).map(BE.productCard).join("");
+      BE.enquiryForm($("enqHost"), { full: true, pickProduct: true, product: "Several products", kg: 100, exportMode: true });
+    },
+
+    "export": function (cat) {
+      crumbs([["Home", "/"], ["International supply"]]);
+      $("cropGrid").innerHTML = cropCards(cat);
+      BE.enquiryForm($("enqHost"), { full: true, pickProduct: true, product: "Several products", kg: 100, exportMode: true });
+    },
+
+    exportProduct: function (cat) {
+      var slug = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+      var e = (cat.exportProducts || []).filter(function (x) { return x.address === slug; })[0];
+      if (!e) { $("xpHero").innerHTML = '<h1>We could not find that product</h1><p><a class="btn pill-light" href="/export">See international supply</a></p>'; return; }
+      setMeta(e.name);
+      crumbs([["Home", "/"], ["International supply", "/export"], [e.name]]);
+      $("xpHero").innerHTML = '<div class="xp-copy"><h1>' + esc(e.name) + '</h1><p class="xp-latin">' + esc(e.latin) + '</p><p class="xp-tag">' + esc(e.tagline) + "</p>" +
+        '<dl class="xp-facts">' + e.facts.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl>" +
+        '<div class="hero-actions"><a class="btn pill-light" href="#grades">See grades</a><a class="btn pill-line" href="#enquire">Get a price</a></div></div>' +
+        '<figure class="xp-photo"><img src="' + esc(e.picture) + '" alt="' + esc(e.name) + ' from our estate" width="900" height="1125"></figure>';
+      var cols = e.columns;
+      var head = "<tr>" + cols.map(function (c) { return "<th scope=\"col\">" + esc(c) + "</th>"; }).join("") + "<th><span class=\"sr\">Price</span></th></tr>";
+      var rows = e.grades.map(function (r) {
+        return "<tr>" + r.map(function (c, i) { return '<' + (i === 0 ? 'th scope="row"' : "td") + ' data-label="' + esc(cols[i]) + '">' + esc(c) + "</" + (i === 0 ? "th" : "td") + ">"; }).join("") +
+          '<td class="gt-act"><button type="button" class="btn pill-dark small" data-grade="' + esc(r[0]) + '">Get a price</button></td></tr>';
       }).join("");
-      var feat = $("featGrid");
-      if (feat) feat.innerHTML = ["arabica-coffee", "robusta-coffee"].map(function (sl) { return cat.products.filter(function (p) { return p.slug === sl; })[0]; }).filter(Boolean).map(function (p) {
-        var href = "/products/" + encodeURIComponent(p.slug);
-        return '<article class="pcard feat-card" data-reveal><a class="pcard-media" href="' + href + '" tabindex="-1" aria-hidden="true">' + BE.mediaHtml(p) + '</a>' +
-          '<div class="pcard-body"><h3><a href="' + href + '">' + esc(p.name) + '</a></h3><p class="botanical">' + esc(p.tag) + '</p><p class="tagline">' + esc(p.tagline) + '</p>' +
-          '<div class="pcard-foot"><a class="btn small outline-dark" href="' + href + '">View Grades &amp; Details →</a></div></div></article>';
-      }).join("");
-      var pp = $("pepperPrice"), pep = cat.products.filter(function (p) { return p.category === "black-pepper" && p.mode === "buy"; })[0];
-      if (pp && pep) pp.innerHTML = pep.variants.map(function (v) { return "<span><b>" + esc(v.label) + "</b> " + inr(v.price) + "</span>"; }).join("");
-      BE.enquiryForm($("enqHost"), { full: true, pickProduct: true, product: "Several products", kg: 10 });
+      $("xpBody").innerHTML = '<div class="xp-about"><div><h2>About this product</h2><p>' + esc(e.about) + "</p></div>" +
+        '<dl class="specs">' + e.facts.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "<div><dt>Botanical name</dt><dd>" + esc(e.latin) + "</dd></div></dl></div>" +
+        '<h2 id="grades" class="xp-h">Available grades</h2><div class="gt-wrap"><table class="gt"><thead>' + head + "</thead><tbody>" + rows + "</tbody></table></div>" +
+        '<p class="notice" style="margin-top:20px">Moisture, bean or berry size and defects are confirmed in writing with every quotation. Not sure which grade you need? Read the <a href="/grades">grade guide</a>.</p>' +
+        '<div class="xp-others"><h2 class="xp-h">Our other crops</h2><div class="crop-grid">' + cropCards(cat, e.address) + "</div></div>";
+      $("xpAsk").innerHTML = "<h2>Ask for a price on " + esc(e.name) + '</h2><p style="margin-top:16px">Choose the grade and form, tell us the quantity and your country, and we reply with a quote. You can also message us directly.</p>' +
+        '<div class="actions" style="margin-top:22px"><a class="btn outline" data-bind="phone-link" href="#">Call us</a><a class="btn outline" data-bind="wa-link" data-msg="Hello ' + esc(cat.brand) + ', I would like a price for ' + esc(e.name) + '." href="#">WhatsApp</a></div>';
+      BE.enquiryForm($("enqHost"), { full: true, exportMode: true, grades: e.gradeNames, forms: e.forms, crop: e.name, kg: 100 });
+      BE.bindContacts && BE.bindContacts($("xpAsk"));
+      $("xpBody").addEventListener("click", function (ev) {
+        var b = ev.target.closest && ev.target.closest("button[data-grade]"); if (!b) return;
+        var sel = document.querySelector('#enqHost select[id$="Grade"]'); if (sel) sel.value = b.getAttribute("data-grade");
+        sel.dispatchEvent(new Event("input", { bubbles: true }));
+        $("enquire").scrollIntoView({ behavior: "smooth" });
+      });
     },
 
     shop: function (cat) {
@@ -145,7 +166,7 @@
       if (!c) { notFound($("grid"), "collection"); return; }
       setMeta(c.name);
       $("cTitle").textContent = c.name; $("cDesc").textContent = c.description;
-      crumbs([["Home", "/"], ["Collections", "/collections"], [c.name]]);
+      crumbs([["Home", "/"], ["Coffee powder"]]);
       grid($("grid"), BE.productsIn(slug));
       $("catGrid").innerHTML = cat.categories.filter(function (x) { return x.slug !== slug; }).map(catCard).join("");
     },
@@ -177,13 +198,11 @@
         '<ul class="assure"><li>Grown and packed on our estate in Chikkamagalur</li><li>Sun-dried, export quality</li>' + (buy ? "<li>Secure online payment with UPI, cards and netbanking</li>" : "<li>Delivered across India</li>") + "</ul></div>";
 
       var specRows = [["Origin", "Chikkamagalur, Karnataka"], ["Processing", "Sun-dried"], ["Quality", "Export quality"], ["Category", c ? c.name : ""]];
-      if (buy) specRows.push(["Pack sizes", p.variants.map(function (v) { return v.label; }).join(", ")], ["Storage", "Airtight container, cool and dry"]);
+      if (p.specs && p.specs.length) specRows = p.specs;
+      else if (buy) specRows.push(["Pack sizes", p.variants.map(function (v) { return v.label; }).join(", ")], ["Storage", "Airtight container, cool and dry"]);
       else specRows.push(["Supply", "From " + (p.moqKg || cat.bulkMinKg) + " kg"], ["Specification", "Confirmed with your quotation"]);
-      var dp = descParts(p.description);
-      if (dp.spec.length) specRows = dp.spec;
       $("pdLower").innerHTML = '<div><h2>About this product</h2>' + descHtml(p.description) + '<p style="margin-top:14px">Questions about this product? <a data-bind="wa-link" data-msg="Hello ' + esc(cat.brand) + ', I have a question about ' + esc(p.name) + '." href="#">Ask us on WhatsApp</a> or <a href="/contact">contact us</a>.</p></div>' +
-        '<div><h2>Details</h2><dl class="specs">' + specRows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl></div>" +
-        (dp.rows.length ? '<div class="pd-grades"><h2>Available Grades</h2>' + gradeTable(dp.rows) + "</div>" : "");
+        '<div><h2>Details</h2><dl class="specs">' + specRows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl></div>";
       var wa = document.querySelector("#pdLower [data-bind=wa-link]");
       if (wa) { wa.setAttribute("href", BE.wa(wa.getAttribute("data-msg"))); wa.setAttribute("target", "_blank"); wa.setAttribute("rel", "noopener"); }
 

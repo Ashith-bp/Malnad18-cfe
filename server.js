@@ -76,14 +76,21 @@ function catalog() {
   const ratings = X.ratingMap();
   return ps.map((p) => {
     const variants = vs.filter((v) => v.product_id === p.id).map((v) => ({ id: v.id, label: v.label, grams: v.grams, price: v.price, inStock: !!v.in_stock }));
+    const lines = String(p.description || "").split("\n"), specs = lines.filter((l) => l.indexOf("§ ") === 0).map((l) => { const i = l.indexOf(":"); return [l.slice(2, i).trim(), l.slice(i + 1).trim()]; });
     return {
       id: p.id, slug: p.slug || p.id, category: p.category, name: p.name, tag: p.tag, art: p.art, image: productImage(p), tagline: p.tagline,
-      description: p.description, moqKg: p.moq_kg || cfg.bulkMinKg,
+      description: lines.filter((l) => l.indexOf("§ ") !== 0).join("\n"), specs, moqKg: p.moq_kg || cfg.bulkMinKg,
       mode: variants.length ? "buy" : "quote",       /* products with a priced pack size are sold online, the rest are price on request */
       rating: ratings[p.id] || { avg: 0, count: 0 },
       variants
     };
   });
+}
+function exportList() {
+  /* The International crops (Arabica, Robusta, Black pepper) come straight from server/catalogue.js */
+  const c = require(process.env.CATALOGUE_PATH || "./server/catalogue");
+  return (c.exportProducts || []).map((e) => ({ address: e.address, name: e.name, latin: e.latin || "", picture: e.picture || "", tagline: e.tagline || "", summary: e.summary || "",
+    about: e.about || "", facts: e.facts || [], columns: e.columns || [], grades: e.grades || [], gradeNames: e.gradeNames || [], forms: e.forms || [] }));
 }
 function categories() {
   return db.prepare("SELECT * FROM categories ORDER BY sort, slug").all().map((c) => {
@@ -99,6 +106,7 @@ app.get("/api/catalog", (req, res) => {
     brand: cfg.brand, legalName: cfg.legalName,
     products: catalog(),
     categories: categories(),
+    exportProducts: exportList(),
     bulkMinKg: cfg.bulkMinKg,
     welcome: X.welcomeOffer(), gstRate: cfg.gstRate, homeState: cfg.shipping.homeState,
     businessTypes: BUSINESS_TYPES,
@@ -623,18 +631,19 @@ function sendPage(req, res, file, meta) {
 }
 const addressObj = () => ({ "@type": "PostalAddress", streetAddress: cfg.addressLines[0], addressLocality: "Chikkamagaluru", addressRegion: "Karnataka", postalCode: "577133", addressCountry: "IN" });
 const storeLd = (o) => ({ "@context": "https://schema.org", "@type": "Store", name: cfg.brand, url: o, image: o + "/assets/og-malnad18.jpg", logo: o + "/assets/logo.png",
-  description: "Arabica and Robusta coffee powder and green coffee beans grown on our estate in Chikkamagaluru, Karnataka. Sold by the pack across India, and in bulk and for export worldwide.",
+  description: "Arabica coffee, Robusta coffee and black pepper grown in Chikmagalur, Karnataka and supplied worldwide, plus coffee powder delivered across India.",
   telephone: cfg.phoneTel, email: cfg.email, address: addressObj(), areaServed: "IN" });
 
 const BRAND = cfg.brand;
-app.get("/grades", (req, res) => res.redirect(301, "/collections/green-coffee-beans"));
+app.get(["/collections", "/collections.html"], (req, res) => res.redirect(301, "/shop"));
 const STATIC_PAGES = {
-  "/": ["index.html", BRAND + " | Arabica and Robusta Coffee Powder and Green Coffee Beans from Chikkamagaluru", "Arabica and Robusta coffee powder and green coffee beans from our Chikkamagaluru estate. Buy online by the pack or order in bulk or for export worldwide."],
-  "/shop": ["shop.html", "Shop coffee powder and green coffee beans online | " + BRAND, "Browse Arabica and Robusta coffee powder and green coffee beans from the Western Ghats of India. Buy online or ask for a bulk price."],
-  "/collections": ["collections.html", "Collections | " + BRAND, "Shop by category: Arabica and Robusta coffee powder, and green coffee beans from our estate in Chikmagalur."],
+  "/": ["index.html", BRAND + " | Arabica, Robusta and Black Pepper from Chikmagalur, India", "Export-quality Arabica coffee, Robusta coffee and black pepper from our estate in Chikmagalur, Karnataka, and fresh coffee powder delivered across India."],
+  "/export": ["export.html", "International supply: Arabica, Robusta and Black Pepper | " + BRAND, "Export-quality Arabica coffee, Robusta coffee and black pepper from Chikmagalur, Karnataka. Green, roasted or ground, in 10 kg to 50 kg packs. Request a quote for your country."],
+  "/grades": ["grades.html", "Grade guide: coffee and pepper grades | " + BRAND, "What AAA, AA, A, AB, PB, Kaapi Royale, Garbled and Ungarbled mean on our Arabica, Robusta and black pepper."],
+  "/shop": ["shop.html", "Shop coffee powder and green coffee beans online | " + BRAND, "Browse Arabica and Robusta coffee powder, and green coffee beans in parchment and cherry, from the Western Ghats of India. Buy online or ask for a bulk price."],
   "/bulk": ["bulk.html", "Bulk and export supply, India and worldwide | " + BRAND, "Sun-dried, export-quality Arabica and Robusta green coffee beans and coffee powder supplied in any quantity within India and worldwide. Send an enquiry for a quoted price."],
   "/about": ["about.html", "Our estate in Chikmagalur | " + BRAND, "The story of Malnad18 Global Trade in Billenahalli, Chikkamagaluru, where we grow coffee, dry it in the sun and pack it ourselves."],
-  "/faq": ["faq.html", "Questions and answers | " + BRAND, "Answers about ordering, payment, delivery, bulk orders and our coffee powder and green coffee beans."],
+  "/faq": ["faq.html", "Questions and answers | " + BRAND, "Answers about ordering, payment, delivery, bulk orders and our coffee."],
   "/contact": ["contact.html", "Contact us | " + BRAND, "Contact Malnad18 Global Trade by phone, WhatsApp or email, or find our estate address in Billenahalli, Chikkamagaluru, Karnataka."],
   "/privacy": ["privacy.html", "Privacy policy | " + BRAND, "How " + BRAND + " collects and uses your information."],
   "/terms": ["terms.html", "Terms and conditions | " + BRAND, "The terms for buying from " + BRAND + "."],
@@ -649,6 +658,13 @@ Object.keys(STATIC_PAGES).forEach((u) => {
   });
 });
 
+app.get("/export/:slug", (req, res, next) => {
+  const e = exportList().filter((x) => x.address === req.params.slug)[0];
+  if (!e) return next();
+  const o = siteOrigin(req), url = o + "/export/" + e.address;
+  const ld = { "@context": "https://schema.org", "@type": "Product", name: e.name + " (" + e.latin + ")", description: e.about, brand: { "@type": "Brand", name: cfg.brand }, url, category: "Export supply", image: abs(o, e.picture) };
+  sendPage(req, res, "export-product.html", { title: e.name + " (" + e.latin + ") export, grades and packing | " + BRAND, description: e.summary + " Request a quote.", path: "/export/" + e.address, image: e.picture, ogType: "product", jsonld: [ld] });
+});
 app.get("/collections/:slug", (req, res, next) => {
   const c = categories().filter((x) => x.slug === req.params.slug)[0];
   if (!c) return next();
@@ -676,7 +692,7 @@ app.get("/robots.txt", (req, res) => {
 });
 app.get("/sitemap.xml", (req, res) => {
   const o = siteOrigin(req);
-  const urls = PUBLIC_PAGES.concat(categories().map((c) => "/collections/" + c.slug), catalog().map((p) => "/products/" + p.slug));
+  const urls = PUBLIC_PAGES.concat(exportList().map((e) => "/export/" + e.address), categories().map((c) => "/collections/" + c.slug), catalog().map((p) => "/products/" + p.slug));
   res.type("application/xml").send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map((u) => "  <url><loc>" + o + u + "</loc></url>").join("\n") + "\n</urlset>\n");
 });

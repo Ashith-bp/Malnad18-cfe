@@ -1,0 +1,21 @@
+WHAT CHANGED IN THIS VERSION (Node / Render)
+
+1. Two separate parts of the site
+   International  /export          Arabica, Robusta, Black Pepper. Each opens its own page with the grade table,
+                                   packing, and an enquiry form (grade, form, quantity, country).
+   India (shop)   /shop            Arabica and Robusta coffee powder, sold online by the pack.
+
+2. Where to edit
+   server/catalogue.js
+     - "products"        the coffee powder you sell online (name, packs, prices).
+     - "exportProducts"  the three international crops: text, Origin / Altitude / Process, and the grade tables.
+   Prices can also be changed in the admin page.
+
+3. Robusta powder prices are PLACEHOLDERS: 500 g Rs 700, 1 kg Rs 1,300. Change them in the admin page (or in
+   server/catalogue.js) before launch.
+
+4. Hero video: public/assets/video/hero.mp4 (and hero.webm, hero-poster.jpg). It is made from your estate photos.
+   To use real footage, replace hero.mp4 and hero.webm with your own clips (16:9, 10 to 30 seconds, no sound, under 6 MB).
+
+5. Old products (black pepper packs, parchment, cherry) are removed from the shop automatically when the site restarts.
+   Past orders keep their names.
