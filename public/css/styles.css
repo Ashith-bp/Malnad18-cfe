@@ -1127,7 +1127,7 @@ html[data-scrolled] .brand img { width: 42px; height: 42px; }
 .review > .stars { justify-self: start; }
 
 /* ======================================================================
-   NATURE THEME v3: hero video, floating seeds, leaf edges, crop cards,
+   NATURE THEME v3: hero video, leaf edges, crop cards,
    international pages. Added last so it wins over the older layers.
    ====================================================================== */
 :root {
@@ -1138,13 +1138,11 @@ html[data-scrolled] .brand img { width: 42px; height: 42px; }
 .sr { position: absolute; left: -9999px; }
 .band.bone, .band.sage { background-image: var(--grain); }
 
-/* hero video + seeds */
+/* hero video */
 .hero-video .hero-vid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; opacity: 0; transition: opacity 1.4s ease; }
 .hero-video .hero-vid.on { opacity: 1; }
 .hero-video .hero-bg { animation: none; opacity: 1; }
 .hero-video .hero-shade { background: linear-gradient(90deg, rgba(8,26,16,.86) 0%, rgba(8,26,16,.6) 42%, rgba(8,26,16,.12) 85%), linear-gradient(0deg, rgba(8,26,16,.6), transparent 42%); }
-.seeds { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
-.hero-video .seeds { z-index: -1; }
 .hero-video .hero-inner { position: relative; z-index: 1; }
 .n-hero, .n-who { position: relative; isolation: isolate; overflow: hidden; }
 .n-hero > .wrap, .n-who > .wrap { position: relative; z-index: 1; }

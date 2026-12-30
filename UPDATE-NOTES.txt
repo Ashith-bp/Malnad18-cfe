@@ -19,3 +19,8 @@ WHAT CHANGED IN THIS VERSION (Node / Render)
 
 5. Old products (black pepper packs, parchment, cherry) are removed from the shop automatically when the site restarts.
    Past orders keep their names.
+
+6. Arabica photo: public/assets/export/arabica-beans.jpg is the green coffee bean photo you sent. To change it, save a new JPG
+   with the name arabica-beans.jpg in that folder. Robusta and Black Pepper use robusta.jpg and black-pepper.jpg in the same folder.
+
+7. Nothing falls or floats on the pages any more (the falling leaves and beans were removed).

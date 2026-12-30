@@ -77,7 +77,7 @@ module.exports = {
       address: "arabica",
       name: "Arabica Coffee",
       latin: "Coffea arabica",
-      picture: "/assets/export/arabica.jpg",
+      picture: "/assets/export/arabica-beans.jpg",
       tagline: "Shade-grown, smooth and aromatic",
       summary: "Shade-grown under the native canopy of the Western Ghats. Smooth, aromatic, with notes from citrus to chocolate.",
       about: "Our shade-grown Arabica coffee is cultivated under the native canopy of the Western Ghats at elevations between 3,500–5,000 feet. The cool climate, rich biodiversity, and fertile laterite soil create a smooth, aromatic cup with complex flavour notes — from citrus to chocolate undertones.",
